@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Copy this file to Directory.Build.props.user (ignored by .gitignore) and
+    edit RainWorldDir to your local Rain World folder.
+
+    Resolution order:
+      1. RAINWORLD_DIR environment variable
+      2. this file, copied to Directory.Build.props.user
+      3. no fallback: the build stops with a clear error
+  -->
+  <PropertyGroup>
+    <RainWorldDir Condition="'$(RainWorldDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Rain World</RainWorldDir>
+  </PropertyGroup>
+</Project>

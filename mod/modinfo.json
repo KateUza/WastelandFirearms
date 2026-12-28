@@ -1,0 +1,14 @@
+{
+  "id": "wasteland_firearms",
+  "name": "Wasteland Firearms",
+  "version": "1.0.0",
+  "target_game_version": "v1.11.8",
+  "authors": "KateUza",
+  "description": "Wasteland Firearms is a Rain World weapon and survival mod: three original pixel firearms with slide, pump and bolt micro-animation, 360-degree mouse aim, true sprinting, a three-pip health buffer with anti-hazard counters, melee and corpse carving, a high-altitude sunrise that resets the rain cycle, six Remix configuration tabs and automatic English / Simplified Chinese text. Runtime tuning: BepInEx\\config\\wasteland_firearms\\rw_tuning.json. UI language: English / Simplified Chinese (hud.language, or the Config tab).\n荒原军械是《雨世界》的武器与生存模组：三把带套筒、护木与枪机微动的原创像素热武器，360° 鼠标瞄准，疾跑，三格血量缓冲与危害反制，近战与割肉，可重置雨循环的高空云海日出，六页 Remix 图形化配置，以及自动切换的中英双语界面。运行配置：BepInEx\\config\\wasteland_firearms\\rw_tuning.json。界面语言：English / 简体中文（hud.language 或配置页切换）。",
+  "requirements": [],
+  "requirements_names": [],
+  "tags": [
+    "Game Mechanics"
+  ],
+  "checksum_override_version": false
+}

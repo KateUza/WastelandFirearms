@@ -1,0 +1,87 @@
+[h1]Wasteland Firearms[/h1]
+[b]Version 1.0.0 · Rain World v1.11.8 (Remix)[/b]
+
+Turn the wasteland into a high-altitude survival sandbox. Wasteland Firearms adds three original pixel firearms with mechanical slide, pump and bolt motion, 360-degree mouse aiming, real sprinting, a three-pip health buffer with hazard counterplay, melee and corpse carving, a cloud-sea sunrise that resets the rain cycle, a six-tab Remix configuration interface and automatic English / Simplified Chinese text.
+
+[h2]Features[/h2]
+[list]
+[*][b]Three original pixel firearms[/b]: pistol, pump shotgun and rifle, each with a detailed sprite and moving action, plus CC0 gun audio.
+[*][b]360-degree aiming and throwing[/b]: a readable crosshair and weapon silhouette, with a subtle horizontal snap for spear throws.
+[*][b]Sprint and movement polish[/b]: a real second speed tier, sprint-jump, snappier acceleration, ledge/pole/climb assistance and a crisp jump.
+[*][b]Three-pip health buffer[/b]: lethal damage buffers to the next pip while you still have health to spend; counterplay covers pole plants, worm grass, leeches, centipede shocks, ambush grabs, corruption, pit falls and king vulture harpoons.
+[*][b]Melee and corpse carving[/b]: a free quick swing, hold to carve edible corpses, clear leeches and cut some vegetation.
+[*][b]High-altitude sunrise[/b]: after a full night above the clouds or on a rooftop, watch a four-phase sunrise that restores health and starts a new rain cycle. Preview it safely from the debug panel.
+[*][b]Six Remix tabs[/b]: Movement, Combat & Loot, Survival & Debug, Controls, Config and HUD & Sunrise. The Config tab includes local backup/import, clipboard share codes, pre-upgrade restore and a confirmed reset.
+[*][b]English / 简体中文[/b]: the HUD, weapon wheel, inventory, toasts, debug panel and Remix pages switch with the game language. Force a language with hud.language or the Config tab.
+[/list]
+
+[h2]Default controls[/h2]
+[list]
+[*][b]Move[/b]: W A S D (arrow keys also work) · [b]Jump[/b]: Space · [b]Sprint[/b]: Left Shift
+[*][b]Fire[/b]: Mouse 0 · [b]Reload[/b]: R / Mouse 1 · [b]Direct weapon select[/b]: 1 / 2 / 3
+[*][b]Weapon wheel[/b]: G (tap to cycle, hold to open) / F2 · [b]Throw[/b]: Q
+[*][b]Melee[/b]: C / F3 (tap to swing, hold to carve) · [b]Medkit[/b]: V / H
+[*][b]Grab / eat[/b]: E / Right Ctrl · [b]Map[/b]: Tab / Mouse 2 · [b]Inventory[/b]: B / Right Alt
+[*][b]Debug panel[/b]: F7 · [b]Reload config[/b]: F8
+[/list]
+In Remix > Controls, every action exposed there can be rebound visually, including alternate bindings where available and mouse side buttons (Mouse3 / Mouse4 / Mouse5). Movement keys stay on W/A/S/D and the arrows; change them in rw_tuning.json if needed. Click Apply to save.
+
+[h2]Installation[/h2]
+[b]Steam Workshop:[/b] subscribe, enable Wasteland Firearms in Remix, then restart if prompted.
+
+[b]Manual:[/b] download the GitHub release, extract the wasteland_firearms folder into:
+[code]<Rain World>\RainWorld_Data\StreamingAssets\mods\[/code]
+Then enable it in Remix.
+
+Requires Rain World v1.11.8, BepInEx 5 and HOOKS-Assembly-CSharp. Your settings live in:
+[code]<Rain World>\BepInEx\config\wasteland_firearms\rw_tuning.json[/code]
+Workshop and manual upgrades never overwrite this file. Remove the mod folder to uninstall; delete the config folder only if you also want to remove your settings.
+
+[h2]License and credits[/h2]
+Code and documentation: MIT License. Nine CC0 1.0 sound effects from Freesound and nine original weapon pixel sprites: see ASSETS_CREDITS.md in the package. Rain World is by Videocult; this is an unofficial fan mod. BepInEx and HOOKS belong to their authors.
+
+[b]Source and releases:[/b] [url=https://github.com/KateUza/WastelandFirearms]https://github.com/KateUza/WastelandFirearms[/url]
+
+[h1]荒原军械（Wasteland Firearms）[/h1]
+[b]版本 1.0.0 · 适用于 Rain World v1.11.8（Remix）[/b]
+
+把废土变成高空生存沙盒。荒原军械加入三把带套筒/护木/枪机微动的原创像素热武器、360° 鼠标瞄准、真正的疾跑、三格血量缓冲与危害反制、近战与割肉、可重置雨循环的云海日出、六页 Remix 配置界面，以及自动切换的中英双语文本。
+
+[h2]核心内容[/h2]
+[list]
+[*][b]三把原创像素热武器[/b]：手枪、泵动霰弹枪与步枪，每把都有精细枪图与可动机构，并配有 CC0 枪声音效。
+[*][b]360° 瞄准与投掷[/b]：准星、枪械剪影与投掷方向联动；长矛投掷在贴近水平轴时保留轻微吸附。
+[*][b]疾跑与移动手感[/b]：第二档速度、冲刺跳、更跟手的加速、台阶/杆子/攀爬辅助与干脆的跳跃。
+[*][b]三格血量缓冲[/b]：只要还有多余血量，致命伤害会缓冲到下一格；反制覆盖拟态杆、虫草、水蛭、蜈蚣电击、伏击抓取、腐化物、坠坑与秃鹫王鱼叉。
+[*][b]近战与割肉[/b]：短按零弹药挥砍；站在可食用尸体旁按住可割取食物，还能清理水蛭、斩断部分植物。
+[*][b]高空云海日出[/b]：在高空/屋顶熬过完整长夜后，经历四阶段日出；完成时恢复血量并开始新的雨循环。调试面板可安全预览。
+[*][b]六页 Remix[/b]：移动、战斗与掉落、生存与调试、Controls、Config、HUD & Sunrise。Config 页支持本地备份/导入、剪贴板分享码、恢复升级前备份与二次确认的恢复默认。
+[*][b]English / 简体中文[/b]：HUD、武器轮盘、背包、提示、调试面板与 Remix 页面随游戏语言切换；可用 hud.language 或 Config 页强制语言。
+[/list]
+
+[h2]默认键位[/h2]
+[list]
+[*][b]移动[/b]：W A S D（方向键同样可用）· [b]跳跃[/b]：Space · [b]疾跑[/b]：Left Shift
+[*][b]开火[/b]：Mouse 0 · [b]换弹[/b]：R / Mouse 1 · [b]直接切枪[/b]：1 / 2 / 3
+[*][b]武器轮盘[/b]：G（点按切换，长按打开）/ F2 · [b]投掷[/b]：Q
+[*][b]近战[/b]：C / F3（短按挥砍，长按割肉）· [b]医疗包[/b]：V / H
+[*][b]抓取 / 进食[/b]：E / Right Ctrl · [b]地图[/b]：Tab / Mouse 2 · [b]背包[/b]：B / Right Alt
+[*][b]调试面板[/b]：F7 · [b]重载配置[/b]：F8
+[/list]
+在 Remix > Controls 页可以可视化修改该页列出的全部动作，并在可用时使用备用键位；同时支持鼠标侧键（Mouse3 / Mouse4 / Mouse5）。移动键保留 W/A/S/D 与方向键，如需修改请编辑 rw_tuning.json。点击 Apply 才会保存。
+
+[h2]安装与配置[/h2]
+[b]Steam 创意工坊：[/b]订阅后在 Remix 中启用 Wasteland Firearms，如提示需要重启则重启。
+
+[b]手动安装：[/b]从 GitHub Release 下载压缩包，把 wasteland_firearms 文件夹解压到：
+[code]<Rain World>\RainWorld_Data\StreamingAssets\mods\[/code]
+然后在 Remix 中启用。
+
+需要 Rain World v1.11.8、BepInEx 5 与 HOOKS-Assembly-CSharp。个人设置保存在：
+[code]<Rain World>\BepInEx\config\wasteland_firearms\rw_tuning.json[/code]
+创意工坊与手动升级都不会覆盖该文件。删除模组文件夹即可卸载；如连同个人设置一起清除，再删除配置文件夹。
+
+[h2]许可与致谢[/h2]
+代码与文档采用 MIT 许可证。9 条 Freesound CC0 1.0 音效与 9 张原创枪械像素图，详见模组包内的 ASSETS_CREDITS.md。《雨世界》为 Videocult 作品；本模组为非官方同人模组。BepInEx 与 HOOKS 归各自作者所有。
+
+[b]源码与发布：[/b] [url=https://github.com/KateUza/WastelandFirearms]https://github.com/KateUza/WastelandFirearms[/url]

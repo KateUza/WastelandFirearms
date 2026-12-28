@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+*.user
+
+# Compiled binaries are distributed through Releases, never committed to the source tree
+*.dll
+
+# Generated releases and local backups
+dist/
+*.bak
