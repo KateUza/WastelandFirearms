@@ -147,9 +147,13 @@ namespace AIGame2.RWProto
         private static bool _wheelActive;
         private static float _wheelPressTime;
         private static int _wheelHover;
+        // release: per-session weapons/normal-mode switch. weapons.enabled seeds it on each
+        // config reload; the F6 binding flips it for the current session without writing JSON.
+        private static bool _weaponsActive = WeaponModeRules.DefaultSessionEnabled;
 
         internal static bool WheelActive { get { return _wheelActive; } }
         internal static int WheelHoverIndex { get { return _wheelHover; } }
+        internal static bool WeaponsActive { get { return _weaponsActive; } }
 
         internal static void ResetAll()
         {
@@ -161,6 +165,7 @@ namespace AIGame2.RWProto
             SafeGrounds.Clear();
             _wheelActive = false;
             _wheelHover = 0;
+            _weaponsActive = WeaponModeRules.DefaultSessionEnabled;
         }
 
         internal static void SuspendGlobal()
@@ -181,6 +186,9 @@ namespace AIGame2.RWProto
         internal static void OnConfigReloaded(RWConfig config)
         {
             WeaponsConfig wcfg = config.Weapons;
+            // release: Remix/JSON weapons.enabled is the initial default for this session.
+            _weaponsActive = WeaponModeRules.InitialSessionEnabled(wcfg != null && wcfg.Enabled);
+            if (!_weaponsActive) SuspendWeaponActions();
             foreach (KeyValuePair<Player, PlayerArsenal> pair in Arsenals)
             {
                 PlayerArsenal a = pair.Value;
@@ -291,56 +299,81 @@ namespace AIGame2.RWProto
                     _wheelActive = false;
                     return;
                 }
-                // release: latch the melee press edge every rendered frame independently of the
-                // gun system, so melee still works with weapons disabled. Per Player state lives
-                // in PlayerCombat's ConditionalWeakTable, never in a new static field.
+                ControlsConfig controls = config.Controls;
+                WeaponsConfig wcfg = config.Weapons;
+
+                // release: one-key weapons / normal-mode toggle. The session state is seeded
+                // from weapons.enabled on each config reload; F6 only flips the live session.
+                if (controls.ToggleWeapons.AnyPressed() && !DebugSpawner.PanelOpen)
+                {
+                    _weaponsActive = WeaponModeRules.Toggle(_weaponsActive);
+                    _wheelActive = false;
+                    HudPanel.Toast(ModText.ForOnGui(WeaponModeRules.ModeToastKey(_weaponsActive)),
+                        _weaponsActive ? config.Hud.AccentColor : config.Hud.TextColor, 1.3f);
+                    if (!_weaponsActive) SuspendWeaponActions();
+                    RWProtoPlugin.InfoLog("[weapons] mode=" + (_weaponsActive ? "on" : "off")
+                        + " (toggleWeapons key)");
+                }
+                bool weaponsActive = WeaponModeRules.AllowsWeaponInput(_weaponsActive);
+
+                // release / release: latch the melee press edge every rendered frame, but only
+                // while the weapon system is enabled. In normal mode melee is blocked as well.
                 PlayerCombatRuntime combat = PlayerCombat.GetOrCreate(player);
                 if (combat != null)
                 {
-                    if (DebugSpawner.PanelOpen) combat.MeleePressLatched = false;
-                    else if (config.Melee.Enabled && config.Controls.Melee.AnyPressed())
+                    if (DebugSpawner.PanelOpen || !WeaponModeRules.AllowsMelee(weaponsActive)
+                        || config.Melee == null || !config.Melee.Enabled)
+                    {
+                        combat.MeleePressLatched = false;
+                    }
+                    else if (controls.Melee.AnyPressed())
                     {
                         combat.MeleePressLatched = true;
                     }
                 }
-                WeaponsConfig wcfg = config.Weapons;
-                if (!wcfg.Enabled)
+
+                // Always resolve the arsenal so the survival side (medkit / struggle latch) keeps
+                // working when only the weapon system is switched off.
+                PlayerArsenal arsenal = GetOrCreate(player);
+                if (arsenal != null)
+                {
+                    // Latch press edges every rendered frame; Player.Update consumes them.
+                    // release: while the F7 debug panel is open, mouse clicks belong to its buttons
+                    // and must not fire/reload the weapon.
+                    if (DebugSpawner.PanelOpen || !weaponsActive)
+                    {
+                        arsenal.FirePressLatched = false;
+                        arsenal.ReloadPressLatched = false;
+                    }
+                    else
+                    {
+                        arsenal.FirePressLatched |= controls.Fire.AnyPressed();
+                        arsenal.ReloadPressLatched |= controls.Reload.AnyPressed();
+                    }
+                    arsenal.HealPressLatched |= controls.Heal.AnyPressed();
+                    bool pckpNow = player.input != null && player.input.Length > 0 && player.input[0].pckp;
+                    bool pckpPrevious;
+                    PreviousPickup.TryGetValue(player, out pckpPrevious);
+                    bool pckpEdge = pckpNow && !pckpPrevious;
+                    PreviousPickup[player] = pckpNow;
+                    if (IsHeldByHazard(player, config.AntiHazard))
+                    {
+                        if (controls.Pickup.AnyPressed() || pckpEdge) arsenal.StrugglePressLatched = true;
+                    }
+                    else
+                    {
+                        arsenal.StrugglePressLatched = false;
+                    }
+                }
+
+                // release: normal mode suppresses the wheel, weapon switching and inventory.
+                if (!weaponsActive)
                 {
                     _wheelActive = false;
                     return;
                 }
-                PlayerArsenal arsenal = GetOrCreate(player);
                 if (arsenal == null) return;
-                ControlsConfig controls = config.Controls;
                 float now = Time.unscaledTime;
-
-                // Latch press edges every rendered frame; Player.Update consumes them.
-                // release: while the F7 debug panel is open, mouse clicks belong to its buttons
-                // and must not fire/reload the weapon.
-                if (DebugSpawner.PanelOpen)
-                {
-                    arsenal.FirePressLatched = false;
-                    arsenal.ReloadPressLatched = false;
-                }
-                else
-                {
-                    arsenal.FirePressLatched |= controls.Fire.AnyPressed();
-                    arsenal.ReloadPressLatched |= controls.Reload.AnyPressed();
-                }
-                arsenal.HealPressLatched |= controls.Heal.AnyPressed();
-                bool pckpNow = player.input[0].pckp;
-                bool pckpPrevious;
-                PreviousPickup.TryGetValue(player, out pckpPrevious);
-                bool pckpEdge = pckpNow && !pckpPrevious;
-                PreviousPickup[player] = pckpNow;
-                if (IsHeldByHazard(player, config.AntiHazard))
-                {
-                    if (controls.Pickup.AnyPressed() || pckpEdge) arsenal.StrugglePressLatched = true;
-                }
-                else
-                {
-                    arsenal.StrugglePressLatched = false;
-                }
 
                 bool held = controls.WeaponWheel.AnyHeld();
                 if (held && !_wheelActive)
@@ -401,6 +434,35 @@ namespace AIGame2.RWProto
             }
         }
 
+        /// <summary>
+        /// release: drop every weapon-owned input/timer when the session enters normal mode.
+        /// Survival latches (medkit / struggle) and weapon ammunition state are left untouched.
+        /// </summary>
+        private static void SuspendWeaponActions()
+        {
+            _wheelActive = false;
+            foreach (KeyValuePair<Player, PlayerArsenal> pair in Arsenals)
+            {
+                PlayerArsenal arsenal = pair.Value;
+                if (arsenal == null) continue;
+                arsenal.FirePressLatched = false;
+                arsenal.ReloadPressLatched = false;
+                if (arsenal.Slots != null)
+                {
+                    for (int i = 0; i < arsenal.Slots.Length; i++)
+                    {
+                        WeaponState state = arsenal.Slots[i];
+                        if (state != null && state.Reloading) CancelReload(state);
+                    }
+                }
+                PlayerCombatRuntime combat;
+                if (PlayerCombat.TryGet(pair.Key, out combat) && combat != null)
+                {
+                    combat.MeleePressLatched = false;
+                }
+            }
+        }
+
         private static int ComputeWheelHover(PlayerArsenal arsenal, WeaponsConfig wcfg)
         {
             try
@@ -453,21 +515,19 @@ namespace AIGame2.RWProto
         internal static void TickPlayer(Player self, RWConfig config, RoomCamera camera)
         {
             if (self == null || self.isNPC || self.room == null) return;
-            WeaponsConfig wcfg = config.Weapons;
-            if (!wcfg.Enabled) return;
+            bool weaponsActive = WeaponModeRules.AllowsWeaponInput(_weaponsActive);
             PlayerArsenal arsenal = GetOrCreate(self);
             if (arsenal == null) return;
             WeaponState state = arsenal.CurrentState;
             WeaponDef def = CurrentDef(arsenal);
-            if (state == null || def == null) return;
 
             float now = Time.unscaledTime;
-            if (DebugSpawner.PanelOpen)
+            if (DebugSpawner.PanelOpen || !weaponsActive)
             {
                 arsenal.FirePressLatched = false;
                 arsenal.ReloadPressLatched = false;
             }
-            if (state.Reloading)
+            if (weaponsActive && state != null && def != null && state.Reloading)
             {
                 if (now >= state.ReloadEndTime) CompleteReload(self, state, def, camera);
                 else if (!state.ReloadInsertSoundPlayed && !string.IsNullOrEmpty(def.ReloadInsertSound)
@@ -490,6 +550,7 @@ namespace AIGame2.RWProto
             // release: a medkit press must never be swallowed by being grabbed or stunned.
             // Handle it before the !Consious gate: TryHeal breaks every grasp, grants the
             // short invulnerability window and pushes the player away when held/stunned.
+            // release: healing stays available in normal mode whenever health.enabled is on.
             if (arsenal.HealPressLatched)
             {
                 arsenal.HealPressLatched = false;
@@ -504,6 +565,9 @@ namespace AIGame2.RWProto
                 if (combatState != null) combatState.MeleePressLatched = false;
                 return;
             }
+            // release: normal mode blocks reload/fire; only the survival path above runs.
+            if (!weaponsActive) return;
+            if (state == null || def == null) return;
 
             if (arsenal.ReloadPressLatched)
             {

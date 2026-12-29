@@ -173,13 +173,14 @@ namespace AIGame2.RWProto
         /// the carve; the existing short-press melee latch is untouched, so a tap still swings
         /// immediately and a hold starts the ring after holdStartDelaySeconds.
         /// </summary>
-        internal static void Tick(Player player, RWConfig config, RoomCamera camera)
+        internal static void Tick(Player player, RWConfig config, RoomCamera camera, bool weaponsActive)
         {
             if (player == null) return;
             CarveRuntime runtime = GetOrCreate(player);
             if (runtime == null) return;
             CorpseCarvingConfig cfg = config != null ? config.CorpseCarving : null;
-            if (cfg == null || !cfg.Enabled || player.room == null || player.dead || !player.Consious)
+            if (cfg == null || !cfg.Enabled || player.room == null || player.dead || !player.Consious
+                || !weaponsActive)
             {
                 Cancel(runtime);
                 return;

@@ -121,7 +121,9 @@ namespace AIGame2.RWProto
             {
                 // release: Five Pebbles zero-G paddling. Runs after the vanilla tick and after
                 // the ground mover so the projection cap is the last word for this frame.
-                ApplyZeroGThrust(self, config);
+                // release: movement.enabled is the master switch for movement, jump, sprint,
+                // zero-G and ledge assists; off restores the vanilla parameters.
+                if (config.Movement.Enabled) ApplyZeroGThrust(self, config);
             }
             catch (Exception ex)
             {
@@ -137,7 +139,9 @@ namespace AIGame2.RWProto
             }
             try
             {
-                ApplyLedgeAssist(self, config.Ledge);
+                // release: the movement master switch also disables the custom ledge/pole
+                // assist so disabling it restores vanilla grabbing behavior.
+                if (config.Movement.Enabled) ApplyLedgeAssist(self, config.Ledge);
             }
             catch (Exception ex)
             {
@@ -173,7 +177,8 @@ namespace AIGame2.RWProto
             {
                 // release: hold-melee corpse carving. Runs after MeleeTick so a press edge still
                 // swings immediately; only the held key starts the carve ring after the delay.
-                CorpseCarving.Tick(self, config, camera);
+                // release: normal mode (weapons off) cancels the carve ring as well.
+                CorpseCarving.Tick(self, config, camera, WeaponSystem.WeaponsActive);
             }
             catch (Exception ex)
             {

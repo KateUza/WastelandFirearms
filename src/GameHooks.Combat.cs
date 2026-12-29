@@ -728,6 +728,8 @@ namespace AIGame2.RWProto
         {
             MeleeConfig cfg = config.Melee;
             if (cfg == null || !cfg.Enabled) return;
+            // release: normal mode suppresses melee together with fire/reload/wheel/switching.
+            if (!WeaponModeRules.AllowsMelee(WeaponSystem.WeaponsActive)) return;
             if (self == null || self.room == null || self.dead || !self.Consious) return;
             PlayerCombatRuntime state = PlayerCombat.GetOrCreate(self);
             if (state == null) return;
@@ -1513,6 +1515,9 @@ namespace AIGame2.RWProto
 
             try
             {
+                // release: normal mode (weapons off) blocks the 360-degree mouse redirect so
+                // vanilla throws keep their original cardinal direction.
+                if (!WeaponModeRules.AllowsThrowRedirection(WeaponSystem.WeaponsActive)) return;
                 if (!RWConfig.Current.Throw.Aim360Enabled) return;
                 Player player = thrownBy as Player;
                 if (self == null || !IsTunablePlayer(player) || player.room == null || self.room == null) return;

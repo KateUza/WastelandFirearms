@@ -1,5 +1,5 @@
 [h1]Wasteland Firearms[/h1]
-[b]Version 1.0.1 · Rain World v1.11.8 (Remix)[/b]
+[b]Version 1.0.2 · Rain World v1.11.8 (Remix)[/b]
 
 Turn the wasteland into a high-altitude survival sandbox. Wasteland Firearms adds three original pixel firearms with mechanical slide, pump and bolt motion, 360-degree mouse aiming, real sprinting, a three-pip health buffer with hazard counterplay, melee and corpse carving, a cloud-sea sunrise that resets the rain cycle, a six-tab Remix configuration interface and automatic English / Simplified Chinese text.
 
@@ -11,20 +11,29 @@ Turn the wasteland into a high-altitude survival sandbox. Wasteland Firearms add
 [*][b]Three-pip health buffer[/b]: lethal damage buffers to the next pip while you still have health to spend; counterplay covers pole plants, worm grass, leeches, centipede shocks, ambush grabs, corruption, pit falls and king vulture harpoons.
 [*][b]Melee and corpse carving[/b]: a free quick swing, hold to carve edible corpses, clear leeches and cut some vegetation.
 [*][b]High-altitude sunrise[/b]: after a full night above the clouds or on a rooftop, watch a four-phase sunrise that restores health and starts a new rain cycle. Preview it safely from the debug panel.
-[*][b]Six Remix tabs[/b]: Movement, Combat & Loot, Survival & Debug, Controls, Config and HUD & Sunrise. The Config tab includes local backup/import, clipboard share codes, pre-upgrade restore and a confirmed reset.
+[*][b]Six Remix tabs[/b]: Movement, Combat & Loot, Survival & Debug, Controls, Config and HUD & Sunrise. Each tab opens with a master switch for its whole section, and the Config tab includes local backup/import, clipboard share codes, pre-upgrade restore and a confirmed reset.
 [*][b]English / 简体中文[/b]: the HUD, weapon wheel, inventory, toasts, debug panel and Remix pages switch with the game language. Force a language with hud.language or the Config tab.
 [/list]
+
+[h2]What's new in 1.0.2[/h2]
+[list]
+[*][b]The Watcher DLC input fix[/b]: keyboard and mouse takeover now passes the full vanilla InputPackage.spec and all DLC fields through, restoring stealth and other Watcher abilities. Melee now defaults to F (alternate F3) to leave vanilla C free, and the Controls tab adds optional custom Special Key slots.
+[*][b]Normal mode / one-key weapon toggle[/b]: press F6 at any time (or use the Combat tab switch) to turn weapons off for the session. The gun sprite and crosshair hide, the system cursor returns, and fire, reload, melee, weapon-wheel and 360-degree throw redirection are blocked; the health buffer, medkits and movement upgrades stay active.
+[*][b]Six Remix master switches[/b]: keyboard and mouse input takeover (off restores vanilla two-handed keyboard or gamepad play), movement and sprint upgrades, the weapon system, the three-pip health buffer, ecosystem hazard counterplay, and high-altitude sunrise.
+[*][b]F7 debug panel restyle[/b]: Rain World's white pixel-frame style, with separate Add Ammo and Add Medkit buttons.
+[/list]
+[b]Upgrading from an older version?[/b] Your rw_tuning.json keeps its old keys. If melee is still on C and conflicts with The Watcher, rebind it on the Controls tab or reset the configuration.
 
 [h2]Default controls[/h2]
 [list]
 [*][b]Move[/b]: W A S D (arrow keys also work) · [b]Jump[/b]: Space · [b]Sprint[/b]: Left Shift
 [*][b]Fire[/b]: Mouse 0 · [b]Reload[/b]: R / Mouse 1 · [b]Direct weapon select[/b]: 1 / 2 / 3
 [*][b]Weapon wheel[/b]: G (tap to cycle, hold to open) / F2 · [b]Throw[/b]: Q
-[*][b]Melee[/b]: C / F3 (tap to swing, hold to carve) · [b]Medkit[/b]: V / H
+[*][b]Melee[/b]: F / F3 (tap to swing, hold to carve) · [b]Toggle weapons[/b]: F6 · [b]Medkit[/b]: V / H
 [*][b]Grab / eat[/b]: E / Right Ctrl · [b]Map[/b]: Tab / Mouse 2 · [b]Inventory[/b]: B / Right Alt
-[*][b]Debug panel[/b]: F7 · [b]Reload config[/b]: F8
+[*][b]Debug panel[/b]: F7 · [b]Reload config[/b]: F8 · [b]Watcher Special Key[/b]: None by default
 [/list]
-In Remix > Controls, every action exposed there can be rebound visually, including alternate bindings where available and mouse side buttons (Mouse3 / Mouse4 / Mouse5). Movement keys stay on W/A/S/D and the arrows; change them in rw_tuning.json if needed. Click Apply to save.
+In Remix > Controls, every action exposed there can be rebound visually, including alternate bindings where available and mouse side buttons (Mouse3 / Mouse4 / Mouse5). Movement keys stay on W/A/S/D and the arrows; change them in rw_tuning.json if needed. Presets only stage values; click Apply to save.
 
 [h2]Installation[/h2]
 [b]Steam Workshop:[/b] subscribe, enable Wasteland Firearms in Remix, then restart if prompted.
@@ -43,7 +52,7 @@ Code and documentation: MIT License. Nine CC0 1.0 sound effects from Freesound a
 [b]Source and releases:[/b] [url=https://github.com/KateUza/WastelandFirearms]https://github.com/KateUza/WastelandFirearms[/url]
 
 [h1]荒原军械（Wasteland Firearms）[/h1]
-[b]版本 1.0.1 · 适用于 Rain World v1.11.8（Remix）[/b]
+[b]版本 1.0.2 · 适用于 Rain World v1.11.8（Remix）[/b]
 
 把废土变成高空生存沙盒。荒原军械加入三把带套筒/护木/枪机微动的原创像素热武器、360° 鼠标瞄准、真正的疾跑、三格血量缓冲与危害反制、近战与割肉、可重置雨循环的云海日出、六页 Remix 配置界面，以及自动切换的中英双语文本。
 
@@ -55,20 +64,29 @@ Code and documentation: MIT License. Nine CC0 1.0 sound effects from Freesound a
 [*][b]三格血量缓冲[/b]：只要还有多余血量，致命伤害会缓冲到下一格；反制覆盖拟态杆、虫草、水蛭、蜈蚣电击、伏击抓取、腐化物、坠坑与秃鹫王鱼叉。
 [*][b]近战与割肉[/b]：短按零弹药挥砍；站在可食用尸体旁按住可割取食物，还能清理水蛭、斩断部分植物。
 [*][b]高空云海日出[/b]：在高空/屋顶熬过完整长夜后，经历四阶段日出；完成时恢复血量并开始新的雨循环。调试面板可安全预览。
-[*][b]六页 Remix[/b]：移动、战斗与掉落、生存与调试、Controls、Config、HUD & Sunrise。Config 页支持本地备份/导入、剪贴板分享码、恢复升级前备份与二次确认的恢复默认。
+[*][b]六页 Remix[/b]：移动、战斗与掉落、生存与调试、Controls、Config、HUD & Sunrise。各页顶部都有本板块总开关；Config 页支持本地备份/导入、剪贴板分享码、恢复升级前备份与二次确认的恢复默认。
 [*][b]English / 简体中文[/b]：HUD、武器轮盘、背包、提示、调试面板与 Remix 页面随游戏语言切换；可用 hud.language 或 Config 页强制语言。
 [/list]
+
+[h2]1.0.2 更新内容[/h2]
+[list]
+[*][b]观望者（The Watcher）DLC 输入修复[/b]：键鼠接管现在完整透传原版 InputPackage.spec 及全部 DLC 字段，隐身等能力恢复正常。默认近战键由 C 调整为 F（副键 F3），避让原版 C 键；按键页新增可自定义的特殊键槽位。
+[*][b]正常模式 / 一键开关武器[/b]：随时按 F6（或在战斗页开关）在当前会话关闭武器：隐藏枪身与准星、恢复系统光标，屏蔽开火/换弹/近战/轮盘/360° 投掷重定向；血条缓冲、医疗包与移动增强继续正常运行。
+[*][b]Remix 六大板块总开关[/b]：接管键鼠输入（关掉即可恢复原版双手键盘或手柄操作，缓解炸猫/观望者左手操作负担）、移动与冲刺增强、武器系统、三格血量缓冲、全生态危害反制、高空云海日出。
+[*][b]F7 调试面板重构[/b]：雨世界原版同款白色像素边框风格，补给按钮拆分为「加弹药」与「加血包」。
+[/list]
+[b]从旧版升级？[/b]既有 rw_tuning.json 会保留旧按键。若近战仍在 C 键并与观望者冲突，可在按键页改键或重置配置。
 
 [h2]默认键位[/h2]
 [list]
 [*][b]移动[/b]：W A S D（方向键同样可用）· [b]跳跃[/b]：Space · [b]疾跑[/b]：Left Shift
 [*][b]开火[/b]：Mouse 0 · [b]换弹[/b]：R / Mouse 1 · [b]直接切枪[/b]：1 / 2 / 3
 [*][b]武器轮盘[/b]：G（点按切换，长按打开）/ F2 · [b]投掷[/b]：Q
-[*][b]近战[/b]：C / F3（短按挥砍，长按割肉）· [b]医疗包[/b]：V / H
+[*][b]近战[/b]：F / F3（短按挥砍，长按割肉）· [b]开关武器[/b]：F6 · [b]医疗包[/b]：V / H
 [*][b]抓取 / 进食[/b]：E / Right Ctrl · [b]地图[/b]：Tab / Mouse 2 · [b]背包[/b]：B / Right Alt
-[*][b]调试面板[/b]：F7 · [b]重载配置[/b]：F8
+[*][b]调试面板[/b]：F7 · [b]重载配置[/b]：F8 · [b]观望者特殊键[/b]：默认 None
 [/list]
-在 Remix > Controls 页可以可视化修改该页列出的全部动作，并在可用时使用备用键位；同时支持鼠标侧键（Mouse3 / Mouse4 / Mouse5）。移动键保留 W/A/S/D 与方向键，如需修改请编辑 rw_tuning.json。点击 Apply 才会保存。
+在 Remix > Controls 页可以可视化修改该页列出的全部动作，并在可用时使用备用键位；同时支持鼠标侧键（Mouse3 / Mouse4 / Mouse5）。移动键保留 W/A/S/D 与方向键，如需修改请编辑 rw_tuning.json。预设只是填入，点击应用才会保存。
 
 [h2]安装与配置[/h2]
 [b]Steam 创意工坊：[/b]订阅后在 Remix 中启用 Wasteland Firearms，如提示需要重启则重启。

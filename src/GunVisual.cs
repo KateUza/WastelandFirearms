@@ -392,7 +392,8 @@ namespace AIGame2.RWProto
             }
 
             GunVisualConfig cfg = RWConfig.Current.GunVisual;
-            if (!cfg.Enabled)
+            // release: normal mode (session weapons off) hides the gun sprite immediately.
+            if (!WeaponModeRules.ShowGunSprite(WeaponSystem.WeaponsActive, cfg.Enabled))
             {
                 DetachAndHide();
                 return;

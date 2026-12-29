@@ -76,6 +76,9 @@ namespace AIGame2.RWProto
         private static float _hudScale = 1f;
         private static Rect _hudRect;
         private static float _hudAlpha = 1f;
+        // release: which bottom-left HUD rows are currently visible.
+        private static bool _weaponsVisible = true;
+        private static bool _healthVisible = true;
 
         // Last drawn model (references only, refreshed each UpdateInternal).
         private static PlayerArsenal _arsenal;
@@ -222,6 +225,8 @@ namespace AIGame2.RWProto
             _hudAlpha = 1f;
             _lastPips = -1;
             _lastSegments = -1;
+            _weaponsVisible = true;
+            _healthVisible = true;
             ResetPipPops();
             ResetNightRing();
         }
@@ -242,6 +247,8 @@ namespace AIGame2.RWProto
             _hudAlpha = 1f;
             _lastPips = -1;
             _lastSegments = -1;
+            _weaponsVisible = true;
+            _healthVisible = true;
             _arsenal = null;
             _weaponDef = null;
             _weaponState = null;
@@ -277,6 +284,8 @@ namespace AIGame2.RWProto
             _hudAlpha = 1f;
             _lastPips = -1;
             _lastSegments = -1;
+            _weaponsVisible = true;
+            _healthVisible = true;
             ResetPipPops();
             ResetNightRing();
         }
@@ -306,11 +315,18 @@ namespace AIGame2.RWProto
             PlayerArsenal arsenal = WeaponSystem.GetOrCreate(player);
             WeaponDef def = WeaponSystem.CurrentDef(arsenal);
             WeaponState state = arsenal != null ? arsenal.CurrentState : null;
-            if (def == null || state == null)
+            if (arsenal == null)
             {
                 HideHud();
                 return;
             }
+
+            // release: weapons and health are independent HUD rows. In normal mode the
+            // weapon row is hidden but the health buffer / medkit row stays when health.enabled.
+            bool weaponsActive = WeaponSystem.WeaponsActive;
+            bool showWeapons = WeaponModeRules.ShouldShowWeaponHud(weaponsActive) && def != null && state != null;
+            HealthConfig healthCfg = RWConfig.Current.Health;
+            bool showHealth = WeaponModeRules.ShouldShowHealthHud(healthCfg.Enabled);
 
             float screenW = Screen.width;
             float screenH = Screen.height;
@@ -319,7 +335,6 @@ namespace AIGame2.RWProto
                 HideHud();
                 return;
             }
-            HealthConfig healthCfg = RWConfig.Current.Health;
             int segments = Mathf.Clamp(healthCfg.HealthSegments, 1, MaxPips);
             float scale = Mathf.Clamp(screenH / 768f, 0.75f, 1.8f);
             float panelW = Mathf.Min(hud.PanelWidth * scale, screenW);
@@ -330,15 +345,34 @@ namespace AIGame2.RWProto
 
             _hudScale = scale;
             _hudRect = new Rect(panelX, panelY, panelW, panelH);
+            float now = Time.unscaledTime;
+
+            // Toasts are independent of the HUD rows, so the F6 mode-switch message is visible
+            // even when both the weapon row and the health row are hidden.
+            UpdateToast(now);
+            _weaponsVisible = showWeapons;
+            _healthVisible = showHealth;
+
+            if (!showWeapons && !showHealth)
+            {
+                _hudVisible = false;
+                _inventoryOpen = false;
+                _weaponDef = null;
+                _weaponState = null;
+                _currentIcon = null;
+                _guiVisible = true;
+                return;
+            }
+
             _arsenal = arsenal;
-            _weaponDef = def;
-            _weaponState = state;
+            _weaponDef = showWeapons ? def : null;
+            _weaponState = showWeapons ? state : null;
             _healthCfg = healthCfg;
             _segments = segments;
             _pips = HealthMath.PipsFromHealth(arsenal.Health, healthCfg.MaxHealth, segments);
 
             EnsureTextures();
-            _currentIcon = GetWeaponIcon(def);
+            _currentIcon = showWeapons ? GetWeaponIcon(def) : null;
 
             bool onGuiChinese = ModText.OnGuiIsChinese;
             if (onGuiChinese != _lastOnGuiChinese)
@@ -355,18 +389,29 @@ namespace AIGame2.RWProto
                 }
             }
 
-            float now = Time.unscaledTime;
             DetectPipChanges(_pips, segments, now);
-            UpdateActivity(arsenal, state, now);
-            UpdateFade(hud, state, def, now, deltaTime);
-            UpdateCachedStrings(arsenal, state);
+            // Weapon-owned caches/fade only see weapon state while the weapon row is visible;
+            // in normal mode the health-only HUD must not be kept awake by stale ammo state.
+            WeaponState hudState = showWeapons ? state : null;
+            WeaponDef hudDef = showWeapons ? def : null;
+            UpdateActivity(arsenal, hudState, now);
+            UpdateFade(hud, hudState, hudDef, now, deltaTime);
+            UpdateCachedStrings(arsenal, hudState);
             UpdateNightRing(player, camera, RWConfig.Current.Sunrise, deltaTime);
 
-            bool wheelActive = WeaponSystem.WheelActive;
+            bool wheelActive = WeaponSystem.WheelActive && showWeapons;
             WeaponsConfig wcfg = RWConfig.Current.Weapons;
             if (wheelActive) UpdateWheelCache(arsenal, wcfg);
+            if (!showWeapons) _inventoryOpen = false;
             if (_inventoryOpen && !wheelActive) UpdateInventoryCache(arsenal, wcfg);
 
+            _guiVisible = true;
+            _hudVisible = true;
+            LogReady(hud, screenW, screenH, segments);
+        }
+
+        private static void UpdateToast(float now)
+        {
             _toastVisible = !string.IsNullOrEmpty(_toast) && now < _toastUntil + ToastFadeOutSeconds;
             if (_toastVisible)
             {
@@ -381,10 +426,6 @@ namespace AIGame2.RWProto
             {
                 _toastAlpha = 0f;
             }
-
-            _guiVisible = true;
-            _hudVisible = true;
-            LogReady(hud, screenW, screenH, segments);
         }
 
         // ------------------------------------------------------------------ fade / pop / cache
@@ -432,6 +473,9 @@ namespace AIGame2.RWProto
         private static void UpdateActivity(PlayerArsenal arsenal, WeaponState state, float now)
         {
             int currentIndex = arsenal.CurrentIndex;
+            int mag = state != null ? state.Mag : 0;
+            int reserve = state != null ? state.Reserve : 0;
+            bool reloading = state != null && state.Reloading;
             if (!_activityInitialized)
             {
                 _activityInitialized = true;
@@ -440,24 +484,24 @@ namespace AIGame2.RWProto
                 _lastWeaponIndex = currentIndex;
                 _lastHealth = arsenal.Health;
                 _lastMedkits = arsenal.Medkits;
-                _lastMag = state.Mag;
-                _lastReserve = state.Reserve;
-                _lastReloading = state.Reloading;
+                _lastMag = mag;
+                _lastReserve = reserve;
+                _lastReloading = reloading;
                 return;
             }
             bool changed = currentIndex != _lastWeaponIndex
                 || Mathf.Abs(arsenal.Health - _lastHealth) > 0.001f
                 || arsenal.Medkits != _lastMedkits
-                || state.Mag != _lastMag
-                || state.Reserve != _lastReserve
-                || state.Reloading != _lastReloading;
+                || mag != _lastMag
+                || reserve != _lastReserve
+                || reloading != _lastReloading;
             if (changed) _lastActivityTime = now;
             _lastWeaponIndex = currentIndex;
             _lastHealth = arsenal.Health;
             _lastMedkits = arsenal.Medkits;
-            _lastMag = state.Mag;
-            _lastReserve = state.Reserve;
-            _lastReloading = state.Reloading;
+            _lastMag = mag;
+            _lastReserve = reserve;
+            _lastReloading = reloading;
         }
 
         private static void UpdateFade(HudConfig hud, WeaponState state, WeaponDef def, float now, float deltaTime)
@@ -477,7 +521,8 @@ namespace AIGame2.RWProto
                 RWProtoPlugin.LogErrorOnce("hud-map-key", ex);
             }
             bool fullHealth = _pips >= _segments;
-            bool idle = fullHealth && !state.Reloading && !IsLowAmmo(def, state) && !mapHeld
+            bool reloading = state != null && state.Reloading;
+            bool idle = fullHealth && !reloading && !IsLowAmmo(def, state) && !mapHeld
                 && now - _lastActivityTime > Mathf.Max(0f, hud.ActiveHoldSeconds);
             float idleAlpha = Mathf.Clamp(hud.IdleAlpha, 0.15f, 1f);
             float target = idle ? idleAlpha : 1f;
@@ -508,7 +553,7 @@ namespace AIGame2.RWProto
 
         private static void UpdateCachedStrings(PlayerArsenal arsenal, WeaponState state)
         {
-            if (!_ammoCacheValid || state.Mag != _ammoCacheMag || state.Reserve != _ammoCacheReserve)
+            if (state != null && (!_ammoCacheValid || state.Mag != _ammoCacheMag || state.Reserve != _ammoCacheReserve))
             {
                 _ammoCacheValid = true;
                 _ammoCacheMag = state.Mag;
@@ -1214,11 +1259,15 @@ namespace AIGame2.RWProto
                 Event current = Event.current;
                 if (current == null || current.type != EventType.Repaint) return;
                 if (!Application.isFocused || !GameHooks.IsGameplayActive()) return;
-                if (!_hudVisible) return;
-                DrawHud();
-                bool wheelActive = WeaponSystem.WheelActive;
-                if (_inventoryOpen && !wheelActive) DrawInventory();
-                if (wheelActive) DrawWheel();
+                if (_hudVisible)
+                {
+                    DrawHud();
+                    bool wheelActive = WeaponSystem.WheelActive && _weaponsVisible;
+                    if (_inventoryOpen && !wheelActive) DrawInventory();
+                    if (wheelActive) DrawWheel();
+                }
+                // release: toasts stay visible even when both HUD rows are hidden.
+                DrawToast();
             }
             catch (Exception ex)
             {
@@ -1230,7 +1279,6 @@ namespace AIGame2.RWProto
         private static void DrawHud()
         {
             HudConfig hud = RWConfig.Current.Hud;
-            if (_weaponDef == null || _weaponState == null) return;
             float scale = _hudScale > 0.0001f ? _hudScale : 1f;
             Rect r = _hudRect;
             if (r.width <= 1f || r.height <= 1f) return;
@@ -1238,71 +1286,83 @@ namespace AIGame2.RWProto
             if (alpha <= 0.001f) return;
             float pad = 12f * scale;
             float shadowPx = hud.TextShadowPx * scale;
+            float now = Time.unscaledTime;
+
+            float row1Top = r.y + 10f * scale;
+            float row1Height = MainWeaponIconRowHeight * scale;
+            float iconAreaWidth = MainWeaponIconAreaWidth * scale;
+            float pipDiameter = 20f * scale;
+            float pipGap = 10f * scale;
+            // Weapons hidden: the health row moves up into the weapon row and the backdrop
+            // shrinks to the single visible row, leaving no empty panel box.
+            float pipCenterY = _weaponsVisible ? r.y + 62f * scale : r.y + 34f * scale;
+            float contentHeight = r.height;
+            if (!_healthVisible) contentHeight = 64f * scale;
+            else if (!_weaponsVisible) contentHeight = 70f * scale;
 
             // Soft radial dark backing instead of a hard solid panel: white glyphs stay readable
             // on bright backdrops while the rest of the frame shows through.
             if (_glowTex != null && hud.BackdropAlpha > 0f)
             {
                 Rect bg = new Rect(r.x - 18f * scale, r.y - 14f * scale,
-                    r.width + 36f * scale, r.height + 28f * scale);
+                    r.width + 36f * scale, contentHeight + 28f * scale);
                 DrawTextureRect(bg, _glowTex, new Color(0f, 0f, 0f,
                     Mathf.Clamp01(hud.BackdropAlpha) * alpha));
             }
 
             // Row 1: white weapon silhouette + compact magazine / reserve readout. No PISTOL line.
-            float row1Top = r.y + 10f * scale;
-            float row1Height = MainWeaponIconRowHeight * scale;
-            float iconAreaWidth = MainWeaponIconAreaWidth * scale;
-            if (_currentIcon != null && _currentIcon.Silhouette != null
-                && _currentIcon.Width > 0 && _currentIcon.Height > 0)
+            if (_weaponsVisible && _weaponDef != null && _weaponState != null)
             {
-                float aspectError;
-                Rect iconRect = WeaponIconLayout.FitMainHud(
-                    new Rect(r.x + pad, row1Top, iconAreaWidth, row1Height),
-                    scale, _currentIcon.Width, _currentIcon.Height, out aspectError);
-                if (iconRect.width > 0f && iconRect.height > 0f)
+                if (_currentIcon != null && _currentIcon.Silhouette != null
+                    && _currentIcon.Width > 0 && _currentIcon.Height > 0)
                 {
-                    DrawWeaponIcon(iconRect.x, iconRect.y, iconRect.width, iconRect.height,
-                        _currentIcon, alpha);
+                    float aspectError;
+                    Rect iconRect = WeaponIconLayout.FitMainHud(
+                        new Rect(r.x + pad, row1Top, iconAreaWidth, row1Height),
+                        scale, _currentIcon.Width, _currentIcon.Height, out aspectError);
+                    if (iconRect.width > 0f && iconRect.height > 0f)
+                    {
+                        DrawWeaponIcon(iconRect.x, iconRect.y, iconRect.width, iconRect.height,
+                            _currentIcon, alpha);
+                    }
                 }
+                float ammoFontPx = Mathf.Max(10f, hud.FontSize * scale);
+                if (!ReferenceEquals(_ammoMeasureMag, _ammoMagText)
+                    || !ReferenceEquals(_ammoMeasureReserve, _ammoReserveText)
+                    || Mathf.Abs(_ammoMeasureFontPx - ammoFontPx) > 0.01f)
+                {
+                    _ammoMeasureMag = _ammoMagText;
+                    _ammoMeasureReserve = _ammoReserveText;
+                    _ammoMeasureFontPx = ammoFontPx;
+                    _ammoMagWidth = MeasureText(_ammoMagText, ammoFontPx, true);
+                    _ammoReserveWidth = MeasureText(_ammoReserveText, ammoFontPx, false);
+                }
+                float ammoX = r.x + pad + iconAreaWidth + 8f * scale;
+                float row1Center = row1Top + row1Height * 0.5f;
+                Color magColor = IsLowAmmo(_weaponDef, _weaponState) ? AmmoLowColor : hud.TextColor;
+                DrawScreenLabel(ammoX, row1Center, _ammoMagWidth + 2f, _ammoMagText, ammoFontPx,
+                    TextAnchor.MiddleLeft, WithAlpha(magColor, alpha), true, shadowPx);
+                DrawScreenLabel(ammoX + _ammoMagWidth, row1Center, _ammoReserveWidth + 2f, _ammoReserveText,
+                    ammoFontPx, TextAnchor.MiddleLeft, WithAlpha(hud.TextColor, alpha), false, shadowPx);
             }
-            float ammoFontPx = Mathf.Max(10f, hud.FontSize * scale);
-            if (!ReferenceEquals(_ammoMeasureMag, _ammoMagText)
-                || !ReferenceEquals(_ammoMeasureReserve, _ammoReserveText)
-                || Mathf.Abs(_ammoMeasureFontPx - ammoFontPx) > 0.01f)
-            {
-                _ammoMeasureMag = _ammoMagText;
-                _ammoMeasureReserve = _ammoReserveText;
-                _ammoMeasureFontPx = ammoFontPx;
-                _ammoMagWidth = MeasureText(_ammoMagText, ammoFontPx, true);
-                _ammoReserveWidth = MeasureText(_ammoReserveText, ammoFontPx, false);
-            }
-            float ammoX = r.x + pad + iconAreaWidth + 8f * scale;
-            float row1Center = row1Top + row1Height * 0.5f;
-            Color magColor = IsLowAmmo(_weaponDef, _weaponState) ? AmmoLowColor : hud.TextColor;
-            DrawScreenLabel(ammoX, row1Center, _ammoMagWidth + 2f, _ammoMagText, ammoFontPx,
-                TextAnchor.MiddleLeft, WithAlpha(magColor, alpha), true, shadowPx);
-            DrawScreenLabel(ammoX + _ammoMagWidth, row1Center, _ammoReserveWidth + 2f, _ammoReserveText,
-                ammoFontPx, TextAnchor.MiddleLeft, WithAlpha(hud.TextColor, alpha), false, shadowPx);
 
             // Row 2: geometric health pips + procedural medkit cross/count.
-            float pipDiameter = 20f * scale;
-            float pipGap = 10f * scale;
-            float pipCenterY = r.y + 62f * scale;
-            float now = Time.unscaledTime;
-            DrawPips(r.x + pad, pipCenterY, pipDiameter, pipGap, alpha, true, now);
-            // release: keep the medkit cross+count close to the last pip (22px logical gap) instead
-            // of right-aligning it at the panel edge; clamp only if a wide pip count would overflow.
-            float medFontPx = Mathf.Max(9f, hud.HintFontSize * scale);
-            float medCrossSize = 13f * scale;
-            EnsureMedMeasure(medFontPx);
-            float medGap = 5f * scale;
-            float medBlockWidth = medCrossSize + medGap + _medMeasureWidth;
-            float pipsEndX = r.x + pad + Mathf.Max(1, _segments) * (pipDiameter + pipGap) - pipGap;
-            float medLeft = pipsEndX + 22f * scale;
-            float maxMedLeft = r.x + r.width - pad - medBlockWidth;
-            if (medLeft > maxMedLeft) medLeft = Mathf.Max(r.x + pad, maxMedLeft);
-            DrawMedkit(medLeft + medBlockWidth, pipCenterY, medCrossSize, medFontPx, alpha, shadowPx);
+            if (_healthVisible)
+            {
+                DrawPips(r.x + pad, pipCenterY, pipDiameter, pipGap, alpha, true, now);
+                // release: keep the medkit cross+count close to the last pip (22px logical gap) instead
+                // of right-aligning it at the panel edge; clamp only if a wide pip count would overflow.
+                float medFontPx = Mathf.Max(9f, hud.HintFontSize * scale);
+                float medCrossSize = 13f * scale;
+                EnsureMedMeasure(medFontPx);
+                float medGap = 5f * scale;
+                float medBlockWidth = medCrossSize + medGap + _medMeasureWidth;
+                float pipsEndX = r.x + pad + Mathf.Max(1, _segments) * (pipDiameter + pipGap) - pipGap;
+                float medLeft = pipsEndX + 22f * scale;
+                float maxMedLeft = r.x + r.width - pad - medBlockWidth;
+                if (medLeft > maxMedLeft) medLeft = Mathf.Max(r.x + pad, maxMedLeft);
+                DrawMedkit(medLeft + medBlockWidth, pipCenterY, medCrossSize, medFontPx, alpha, shadowPx);
+            }
 
             // release: independent 12-dot night-wait / sunrise ring to the right of the HUD cluster.
             float ringRadius = NightRingRadiusUnits * scale;
@@ -1313,7 +1373,7 @@ namespace AIGame2.RWProto
             DrawNightRing(ringCx, pipCenterY, ringRadius, ringDot, scale, hud, shadowPx);
 
             // Reload hairline: 2px white progress line over a dark track with a small RELOAD tag.
-            if (_weaponState.Reloading)
+            if (_weaponsVisible && _weaponState != null && _weaponState.Reloading)
             {
                 float progress = WeaponSystem.ReloadProgress(_weaponState, now);
                 float trackX = r.x + pad;
@@ -1331,28 +1391,34 @@ namespace AIGame2.RWProto
                     Mathf.Max(8f, hud.HintFontSize * scale), TextAnchor.MiddleLeft,
                     WithAlpha(hud.TextColor, 0.65f * alpha), false, shadowPx * 0.5f);
             }
+        }
 
-            // Toast: soft black glow + crisp status-coloured text, above the panel; never fades
-            // with the idle alpha and uses smooth fade in/out.
-            if (_toastVisible && !string.IsNullOrEmpty(_toastText) && _toastAlpha > 0.001f)
+        // release: toasts are drawn separately so they stay visible when the weapon row is
+        // hidden (normal mode) or both HUD rows are hidden.
+        private static void DrawToast()
+        {
+            if (!_toastVisible || string.IsNullOrEmpty(_toastText) || _toastAlpha <= 0.001f) return;
+            HudConfig hud = RWConfig.Current.Hud;
+            float scale = _hudScale > 0.0001f ? _hudScale : 1f;
+            Rect r = _hudRect;
+            float shadowPx = hud.TextShadowPx * scale;
+            float fontPx = Mathf.Max(10f, hud.FontSize * scale);
+            float lineHeight = Mathf.Max(fontPx * 1.35f, fontPx + 4f);
+            float toastWidth = Mathf.Min(420f * scale, Mathf.Max(1f, Screen.width - 16f * scale));
+            float centerX = r.x + r.width * 0.5f;
+            float toastX = Mathf.Clamp(centerX - toastWidth * 0.5f, 8f * scale,
+                Mathf.Max(8f * scale, Screen.width - toastWidth - 8f * scale));
+            float toastY = r.y - hud.ToastOffsetY * scale - lineHeight * 0.5f;
+            toastY = Mathf.Max(lineHeight * 0.5f, toastY);
+            // Soft black glow + crisp status-coloured text; never fades with the idle alpha.
+            if (_glowTex != null)
             {
-                float fontPx = Mathf.Max(10f, hud.FontSize * scale);
-                float lineHeight = Mathf.Max(fontPx * 1.35f, fontPx + 4f);
-                float toastWidth = Mathf.Min(420f * scale, Mathf.Max(1f, Screen.width - 16f * scale));
-                float centerX = r.x + r.width * 0.5f;
-                float toastX = Mathf.Clamp(centerX - toastWidth * 0.5f, 8f * scale,
-                    Mathf.Max(8f * scale, Screen.width - toastWidth - 8f * scale));
-                float toastY = r.y - hud.ToastOffsetY * scale - lineHeight * 0.5f;
-                toastY = Mathf.Max(lineHeight * 0.5f, toastY);
-                if (_glowTex != null)
-                {
-                    DrawTextureRect(new Rect(toastX - 28f * scale, toastY - lineHeight * 0.5f - 10f * scale,
-                        toastWidth + 56f * scale, lineHeight + 20f * scale), _glowTex,
-                        new Color(0f, 0f, 0f, 0.5f * _toastAlpha));
-                }
-                DrawScreenLabel(toastX, toastY, toastWidth, _toastText, fontPx, TextAnchor.MiddleCenter,
-                    WithAlpha(_toastColor, _toastColor.a * _toastAlpha), false, shadowPx);
+                DrawTextureRect(new Rect(toastX - 28f * scale, toastY - lineHeight * 0.5f - 10f * scale,
+                    toastWidth + 56f * scale, lineHeight + 20f * scale), _glowTex,
+                    new Color(0f, 0f, 0f, 0.5f * _toastAlpha));
             }
+            DrawScreenLabel(toastX, toastY, toastWidth, _toastText, fontPx, TextAnchor.MiddleCenter,
+                WithAlpha(_toastColor, _toastColor.a * _toastAlpha), false, shadowPx);
         }
 
         private static void DrawPips(float startX, float centerY, float diameter, float gap, float alpha,

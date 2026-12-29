@@ -51,15 +51,8 @@ namespace AIGame2.RWProto
         internal const float LanguageLabelY = 196f;
         internal const float LanguageButtonX = 330f;
         internal const float LanguageButtonY = 154f;
-        internal const float LanguageButtonWidth = 252f;
-        internal const float LanguageButtonHeight = 30f;
-        private const float RowX = 40f;
-        private const float RowLabelWidth = 500f;
-        private const int SliderLength = 380;
-        // release: the three slider tabs must fit the 600x600 OpTab canvas. With TopY=552 the
-        // lowest cursor after the last row is 22px (Movement) / 28px (Combat & Loot,
-        // Survival & Debug), so the new rows keep at least 20px of bottom clearance.
-        private const float TopY = 552f;
+        internal const float LanguageButtonWidth = RemixLayoutRules.ConfigLanguageButtonWidth;
+        internal const float LanguageButtonHeight = RemixLayoutRules.ConfigLanguageButtonHeight;
 
         private sealed class FloatEntry
         {
@@ -96,6 +89,7 @@ namespace AIGame2.RWProto
         private readonly List<BoolEntry> _bools = new List<BoolEntry>();
         private readonly List<KeyEntry> _keys = new List<KeyEntry>();
 
+        private Configurable<bool> _movementEnabled;
         private Configurable<float> _moveSpeed;
         private Configurable<float> _jumpSpeed;
         private Configurable<float> _instantJump;
@@ -106,6 +100,9 @@ namespace AIGame2.RWProto
         private Configurable<float> _swimMaxSpeed;
         private Configurable<float> _swimAccel;
         private Configurable<bool> _weaponsEnabled;
+        private Configurable<bool> _controlsOverride;
+        private Configurable<bool> _antiHazardEnabled;
+        private Configurable<bool> _sunriseEnabled;
         private Configurable<float> _masterVolume;
         private Configurable<bool> _physicalDrops;
         private Configurable<float> _killAmmoChance;
@@ -135,6 +132,10 @@ namespace AIGame2.RWProto
         private Configurable<KeyCode> _kbPickupAlt;
         private Configurable<KeyCode> _kbMelee;
         private Configurable<KeyCode> _kbMeleeAlt;
+        private Configurable<KeyCode> _kbSpecial;
+        private Configurable<KeyCode> _kbSpecialAlt;
+        private Configurable<KeyCode> _kbToggleWeapons;
+        private Configurable<KeyCode> _kbToggleWeaponsAlt;
         private Configurable<KeyCode> _kbHeal;
         private Configurable<KeyCode> _kbHealAlt;
         private Configurable<KeyCode> _kbWeaponWheel;
@@ -213,6 +214,10 @@ namespace AIGame2.RWProto
         private void BindAll()
         {
             RWConfig defaults = new RWConfig();
+            // release: master switch at the top of the Movement tab. Off restores vanilla
+            // movement, jump, sprint, zero-G and ledge parameters.
+            _movementEnabled = BindBool("movement", "enabled", "movement_enabled",
+                defaults.Movement.Enabled, "Movement: master switch for the custom movement, jump, sprint, zero-G and ledge assists.");
             _moveSpeed = BindFloat("movement", "moveSpeedMultiplier", "move_speed",
                 defaults.Movement.MoveSpeedMultiplier, 0.5f, 3.0f, 2, "Movement: speed multiplier.");
             _jumpSpeed = BindFloat("movement", "jumpVelocityMultiplier", "jump_speed",
@@ -232,7 +237,10 @@ namespace AIGame2.RWProto
                 defaults.ZeroG.SwimAccel, 0.0f, 1.0f, 2, "Movement: zero-G swimming acceleration.");
 
             _weaponsEnabled = BindBool("weapons", "enabled", "weapons_enabled",
-                defaults.Weapons.Enabled, "Combat: master weapon switch.");
+                defaults.Weapons.Enabled, "Combat: master weapon switch (initial session state; F6 toggles it live).");
+            // release: top-of-page input takeover switch on the Controls tab.
+            _controlsOverride = BindBool("controls", "overrideEnabled", "controls_override",
+                defaults.Controls.OverrideEnabled, "Controls: take over keyboard/mouse input; off hands control back to vanilla.");
             _masterVolume = BindFloat("audio", "masterVolume", "master_volume",
                 defaults.Audio.MasterVolume, 0.0f, 1.0f, 2, "Combat: gun audio master volume.");
             _physicalDrops = BindBool("loot", "physicalDropsEnabled", "loot_physical_drops",
@@ -244,6 +252,9 @@ namespace AIGame2.RWProto
 
             _healthEnabled = BindBool("health", "enabled", "health_enabled",
                 defaults.Health.Enabled, "Survival: enable the health buffer.");
+            // release: top-of-page anti-hazard master switch on the Survival tab.
+            _antiHazardEnabled = BindBool("antiHazard", "enabled", "anti_hazard_enabled",
+                defaults.AntiHazard.Enabled, "Survival: master switch for all anti-hazard countermeasures.");
             _pitRescueEnabled = BindBool("health", "pitRescueEnabled", "pit_rescue_enabled",
                 defaults.Health.PitRescueEnabled, "Survival: enable tiered pit rescue.");
             _pitRescueEdgeInset = BindFloat("health", "pitRescueEdgeInsetPx", "pit_rescue_edge_inset",
@@ -266,6 +277,9 @@ namespace AIGame2.RWProto
 
             // release: 6th tab "HUD & Sunrise". Same text-level JsonFieldPatch write-back, the same
             // UiMatchesConfig gate and the same cross-tab refresh as every other row.
+            // release: top-of-page sunrise master switch on the HUD & Sunrise tab.
+            _sunriseEnabled = BindBool("sunrise", "enabled", "sunrise_enabled",
+                defaults.Sunrise.Enabled, "Sunrise: master switch for the high-altitude cloud sunrise.");
             _hudAutoFadeEnabled = BindBool("hud", "autoFadeEnabled", "hud_auto_fade_enabled",
                 defaults.Hud.AutoFadeEnabled, "HUD: fade the bottom-left HUD out while idle.");
             _hudIdleAlpha = BindFloat("hud", "idleAlpha", "hud_idle_alpha",
@@ -301,6 +315,16 @@ namespace AIGame2.RWProto
                 "Controls: quick melee (primary).");
             _kbMeleeAlt = BindKey("controls", "meleeAltKey", "kb_melee_alt", defaults.Controls.Melee.Secondary,
                 "Controls: quick melee (alternate).");
+            _kbSpecial = BindKey("controls", "specialKey", "kb_special", defaults.Controls.Special.Primary,
+                "Controls: optional Watcher special key (OR'ed with the vanilla spec input).");
+            _kbSpecialAlt = BindKey("controls", "specialAltKey", "kb_special_alt", defaults.Controls.Special.Secondary,
+                "Controls: optional Watcher special key (alternate).");
+            _kbToggleWeapons = BindKey("controls", "toggleWeaponsKey", "kb_toggle_weapons",
+                defaults.Controls.ToggleWeapons.Primary,
+                "Controls: toggle weapons / normal mode for the current session.");
+            _kbToggleWeaponsAlt = BindKey("controls", "toggleWeaponsAltKey", "kb_toggle_weapons_alt",
+                defaults.Controls.ToggleWeapons.Secondary,
+                "Controls: toggle weapons / normal mode (alternate).");
             _kbHeal = BindKey("controls", "healKey", "kb_heal", defaults.Controls.Heal.Primary,
                 "Controls: use medkit (primary).");
             _kbHealAlt = BindKey("controls", "healAltKey", "kb_heal_alt", defaults.Controls.Heal.Secondary,
@@ -409,77 +433,100 @@ namespace AIGame2.RWProto
 
         private void BuildTabs()
         {
+            // release: the four row-based tabs are driven by RemixLayoutRules row specs, so
+            // the 600x600 layout test and the rendered widgets share one source of truth.
             OpTab movement = new OpTab(this, TabNames[0]);
-            float movementY = TopY;
-            // release: the 8th Movement row needs tighter inter-row spacing to stay inside the
-            // 600x600 OpTab canvas. 6 float rows (66px) + 2 bool rows (64px) = 524px, leaving
-            // 28px below the last row. Other tabs keep their original 14px gap.
-            const float movementRowGap = 4f;
-            AddFloatRow(movement, ref movementY, "Move Speed Multiplier", _moveSpeed, 2, movementRowGap);
-            AddFloatRow(movement, ref movementY, "Jump Speed Multiplier", _jumpSpeed, 2, movementRowGap);
-            AddFloatRow(movement, ref movementY, "Instant Jump Multiplier", _instantJump, 2, movementRowGap);
-            AddBoolRow(movement, ref movementY, "Sprint Enabled", _sprintEnabled, movementRowGap);
-            AddFloatRow(movement, ref movementY, "Sprint Speed Multiplier", _sprintSpeed, 2, movementRowGap);
-            AddFloatRow(movement, ref movementY, "Zero-G Swim Speed Cap", _swimMaxSpeed, 1, movementRowGap);
-            AddFloatRow(movement, ref movementY, "Zero-G Swim Acceleration", _swimAccel, 2, movementRowGap);
-            AddBoolRow(movement, ref movementY, "Disable Crouch Charge Jump", _disableCrouchChargeJump, movementRowGap);
+            float movementY = RemixLayoutRules.TopY;
+            AddSpecRows(movement, ref movementY, RemixLayoutRules.MovementRows);
 
             OpTab combat = new OpTab(this, TabNames[1]);
-            float combatY = TopY;
-            AddBoolRow(combat, ref combatY, "Weapons Enabled", _weaponsEnabled);
-            AddFloatRow(combat, ref combatY, "Gun Audio Master Volume", _masterVolume, 2);
-            AddBoolRow(combat, ref combatY, "Physical Loot Drops", _physicalDrops);
-            AddFloatRow(combat, ref combatY, "Kill Ammo Chance", _killAmmoChance, 2);
-            AddFloatRow(combat, ref combatY, "Low-Health Medkit Chance", _lowHealthMedkitChance, 2);
-            AddBoolRow(combat, ref combatY, "Scavenger Headshot Gore", _scavengerHeadshotGore);
-            AddBoolRow(combat, ref combatY, "Hold-Melee Corpse Carving", _corpseCarvingEnabled);
+            float combatY = RemixLayoutRules.TopY;
+            AddSpecRows(combat, ref combatY, RemixLayoutRules.CombatRows);
 
             OpTab survival = new OpTab(this, TabNames[2]);
-            float survivalY = TopY;
-            AddBoolRow(survival, ref survivalY, "Health Buffer Enabled", _healthEnabled);
-            AddBoolRow(survival, ref survivalY, "Pit Rescue Enabled", _pitRescueEnabled);
-            AddFloatRow(survival, ref survivalY, "Pit Rescue Edge Inset (px)", _pitRescueEdgeInset, 1);
-            AddFloatRow(survival, ref survivalY, "WormGrass Suppress Radius (px)", _wormGrassRadius, 0);
-            AddFloatRow(survival, ref survivalY, "Corruption Suppress Threshold", _corruptionThreshold, 1);
-            AddBoolRow(survival, ref survivalY, "F7 Debug Panel Enabled", _debugPanelEnabled);
-            AddBoolRow(survival, ref survivalY, "Corpse Tunnel Pass-Through", _corpsePassThroughEnabled);
+            float survivalY = RemixLayoutRules.TopY;
+            AddSpecRows(survival, ref survivalY, RemixLayoutRules.SurvivalRows);
 
             OpTab controls = BuildControlsTab();
             OpTab configTab = BuildConfigTab();
             OpTab hudSunrise = BuildHudSunriseTab();
 
             // release: 5th tab Config; release: 6th tab HUD & Sunrise. ConfigTabController supports
-            // up to 8 tabs, so no shortening is needed at 6.
+            // up to 8 tabs; this hotfix keeps exactly six tabs.
             Tabs = new OpTab[] { movement, combat, survival, controls, configTab, hudSunrise };
         }
 
-        // release: 6th tab. 5 bool rows (74px each) + 2 float rows (76px each) = 522px; with
-        // TopY = 552 the last cursor sits at 30px, leaving 30px >= 20px of bottom clearance.
+        private void AddSpecRows(OpTab tab, ref float y, RemixRowSpec[] rows)
+        {
+            if (rows == null) return;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                RemixRowSpec spec = rows[i];
+                if (spec.Kind == RemixRowKind.Float)
+                {
+                    Configurable<float> configurable = FindFloatConfigurable(spec.BindKey);
+                    if (configurable == null) continue;
+                    AddFloatRow(tab, ref y, spec.FallbackLabel, configurable, spec.Decimals);
+                }
+                else
+                {
+                    Configurable<bool> configurable = FindBoolConfigurable(spec.BindKey);
+                    if (configurable == null) continue;
+                    AddBoolRow(tab, ref y, spec.FallbackLabel, configurable);
+                }
+            }
+        }
+
+        private Configurable<float> FindFloatConfigurable(string bindKey)
+        {
+            for (int i = 0; i < _floats.Count; i++)
+            {
+                if (string.Equals(_floats[i].BindKey, bindKey, StringComparison.Ordinal))
+                {
+                    return _floats[i].Config;
+                }
+            }
+            return null;
+        }
+
+        private Configurable<bool> FindBoolConfigurable(string bindKey)
+        {
+            for (int i = 0; i < _bools.Count; i++)
+            {
+                if (string.Equals(_bools[i].BindKey, bindKey, StringComparison.Ordinal))
+                {
+                    return _bools[i].Config;
+                }
+            }
+            return null;
+        }
+
+        // release: 6th tab. Rows come from RemixLayoutRules.HudRows (8 rows).
         private OpTab BuildHudSunriseTab()
         {
             OpTab hudSunrise = new OpTab(this, TabNames[5]);
-            float y = TopY;
-            AddBoolRow(hudSunrise, ref y, "HUD Auto-Fade When Idle", _hudAutoFadeEnabled);
-            AddFloatRow(hudSunrise, ref y, "HUD Idle Opacity", _hudIdleAlpha, 2);
-            AddFloatRow(hudSunrise, ref y, "HUD Backdrop Glow Alpha", _hudBackdropAlpha, 2);
-            AddBoolRow(hudSunrise, ref y, "Hide Threat Pulse If Only Corpses", _hudThreatPulseIgnoreDeadOnly);
-            AddBoolRow(hudSunrise, ref y, "Sunrise Resets Rain Cycle", _sunriseResetRainCycle);
-            AddBoolRow(hudSunrise, ref y, "Cross-Room Night Timer", _sunriseCrossRoomNightTimer);
-            AddBoolRow(hudSunrise, ref y, "Night Wait Ring on Map", _sunriseNightCountdownRing);
+            float y = RemixLayoutRules.TopY;
+            AddSpecRows(hudSunrise, ref y, RemixLayoutRules.HudRows);
             return hudSunrise;
         }
 
         private OpTab BuildControlsTab()
         {
             OpTab controls = new OpTab(this, TabNames[3]);
-            controls.AddItems(new OpLabel(new Vector2(18f, 548f), new Vector2(564f, 24f),
+            controls.AddItems(new OpLabel(
+                new Vector2(RemixLayoutRules.ContentMarginX, RemixLayoutRules.ControlsHintY),
+                new Vector2(RemixLayoutRules.ContentWidth, RemixLayoutRules.ControlsHintHeight),
                 ModText.ForRemix("remix.controls.hint"), FLabelAlignment.Left));
 
-            // Two tidy columns: 9 binders each, 42px pitch, inside the 600x600 OpTab canvas.
-            float leftX = 18f;
-            float rightX = 312f;
-            float topY = 504f;
-            float step = 42f;
+            // release: take-over switch at the top of the Controls tab.
+            float overrideCursor = RemixLayoutRules.ControlsOverrideY + RemixLayoutRules.BoolHeight;
+            AddBoolRow(controls, ref overrideCursor, "Take Over Keyboard/Mouse", _controlsOverride);
+
+            // Two tidy columns: 11 binders each, 31px pitch, inside the 600x600 OpTab canvas.
+            float leftX = RemixLayoutRules.ControlsLeftX;
+            float rightX = RemixLayoutRules.ControlsRightX;
+            float topY = RemixLayoutRules.ControlsKeyTopY;
+            float step = RemixLayoutRules.ControlsKeyStep;
             AddKeyCell(controls, leftX, topY - step * 0f, "Fire", _kbFire);
             AddKeyCell(controls, leftX, topY - step * 1f, "Reload", _kbReload);
             AddKeyCell(controls, leftX, topY - step * 2f, "Reload Alt", _kbReloadAlt);
@@ -489,6 +536,8 @@ namespace AIGame2.RWProto
             AddKeyCell(controls, leftX, topY - step * 6f, "Melee Alt", _kbMeleeAlt);
             AddKeyCell(controls, leftX, topY - step * 7f, "Heal", _kbHeal);
             AddKeyCell(controls, leftX, topY - step * 8f, "Heal Alt", _kbHealAlt);
+            AddKeyCell(controls, leftX, topY - step * 9f, "Special Key", _kbSpecial);
+            AddKeyCell(controls, leftX, topY - step * 10f, "Special Alt", _kbSpecialAlt);
 
             AddKeyCell(controls, rightX, topY - step * 0f, "Weapon Wheel", _kbWeaponWheel);
             AddKeyCell(controls, rightX, topY - step * 1f, "Wheel Alt", _kbWeaponWheelAlt);
@@ -498,20 +547,30 @@ namespace AIGame2.RWProto
             AddKeyCell(controls, rightX, topY - step * 5f, "Map Alt", _kbMapAlt);
             AddKeyCell(controls, rightX, topY - step * 6f, "Inventory", _kbInventory);
             AddKeyCell(controls, rightX, topY - step * 7f, "Inventory Alt", _kbInventoryAlt);
-            AddKeyCell(controls, rightX, topY - step * 8f, "Debug Panel", _kbDebug);
+            AddKeyCell(controls, rightX, topY - step * 8f, "Toggle Weapons", _kbToggleWeapons);
+            AddKeyCell(controls, rightX, topY - step * 9f, "Toggle Alt", _kbToggleWeaponsAlt);
+            AddKeyCell(controls, rightX, topY - step * 10f, "Debug Panel", _kbDebug);
 
-            controls.AddItems(new OpLabel(new Vector2(18f, 130f), new Vector2(564f, 22f),
+            controls.AddItems(new OpLabel(
+                new Vector2(RemixLayoutRules.ContentMarginX, RemixLayoutRules.ControlsPresetsLabelY),
+                new Vector2(RemixLayoutRules.ContentWidth, RemixLayoutRules.ControlsPresetsLabelHeight),
                 ModText.ForRemix("remix.controls.presets"), FLabelAlignment.Left));
-            OpSimpleButton standard = new OpSimpleButton(new Vector2(18f, 88f), new Vector2(270f, 30f),
+            OpSimpleButton standard = new OpSimpleButton(
+                new Vector2(RemixLayoutRules.ContentMarginX, RemixLayoutRules.ControlsPresetsButtonY),
+                new Vector2(RemixLayoutRules.ControlsPresetsButtonWidth, RemixLayoutRules.ControlsPresetsButtonHeight),
                 ModText.ForRemix("remix.controls.standard"));
             standard.description = ModText.ForRemix("remix.controls.standard.desc");
             standard.OnClick += HandlePresetStandardKeyboard;
-            OpSimpleButton g502 = new OpSimpleButton(new Vector2(312f, 88f), new Vector2(270f, 30f),
+            OpSimpleButton g502 = new OpSimpleButton(
+                new Vector2(RemixLayoutRules.ControlsRightX, RemixLayoutRules.ControlsPresetsButtonY),
+                new Vector2(RemixLayoutRules.ControlsPresetsButtonWidth, RemixLayoutRules.ControlsPresetsButtonHeight),
                 ModText.ForRemix("remix.controls.g502"));
             g502.description = ModText.ForRemix("remix.controls.g502.desc");
             g502.OnClick += HandlePresetG502;
             controls.AddItems(standard, g502);
-            controls.AddItems(new OpLabel(new Vector2(18f, 44f), new Vector2(564f, 22f),
+            controls.AddItems(new OpLabel(
+                new Vector2(RemixLayoutRules.ContentMarginX, RemixLayoutRules.ControlsFooterY),
+                new Vector2(RemixLayoutRules.ContentWidth, RemixLayoutRules.ControlsFooterHeight),
                 ModText.ForRemix("remix.controls.footer"), FLabelAlignment.Left));
             return controls;
         }
@@ -780,11 +839,13 @@ namespace AIGame2.RWProto
             string localizedLabel = entry != null ? ModText.RemixLabel(entry.BindKey, labelText) : labelText;
             string description = entry != null
                 ? ModText.RemixDescription(entry.BindKey, entry.DescriptionFallback) : localizedLabel;
-            OpLabel label = new OpLabel(new Vector2(x, y), new Vector2(110f, 30f),
+            OpLabel label = new OpLabel(new Vector2(x, y),
+                new Vector2(RemixLayoutRules.ControlsKeyLabelWidth, RemixLayoutRules.ControlsKeyHeight),
                 localizedLabel, FLabelAlignment.Left);
             label.description = description;
-            OpKeyBinder binder = new OpKeyBinder(configurable, new Vector2(x + 114f, y),
-                new Vector2(150f, 30f), false);
+            OpKeyBinder binder = new OpKeyBinder(configurable,
+                new Vector2(x + RemixLayoutRules.ControlsKeyBinderOffset, y),
+                new Vector2(RemixLayoutRules.ControlsKeyBinderWidth, RemixLayoutRules.ControlsKeyHeight), false);
             binder.description = description;
             binder.OnValueChanged += HandleUiValueChanged;
             tab.AddItems(label, binder);
@@ -819,8 +880,12 @@ namespace AIGame2.RWProto
                 SetKey(_kbReloadAlt, KeyCode.Mouse1);
                 SetKey(_kbPickup, KeyCode.E);
                 SetKey(_kbPickupAlt, dualG502 ? KeyCode.RightControl : KeyCode.None);
-                SetKey(_kbMelee, KeyCode.C);
-                SetKey(_kbMeleeAlt, dualG502 ? KeyCode.F3 : KeyCode.None);
+                SetKey(_kbMelee, KeyCode.F);
+                SetKey(_kbMeleeAlt, KeyCode.F3);
+                SetKey(_kbSpecial, KeyCode.None);
+                SetKey(_kbSpecialAlt, KeyCode.None);
+                SetKey(_kbToggleWeapons, KeyCode.F6);
+                SetKey(_kbToggleWeaponsAlt, KeyCode.None);
                 SetKey(_kbHeal, KeyCode.V);
                 SetKey(_kbHealAlt, KeyCode.H);
                 SetKey(_kbWeaponWheel, KeyCode.G);
@@ -849,19 +914,22 @@ namespace AIGame2.RWProto
         }
 
         private void AddFloatRow(OpTab tab, ref float y, string labelText, Configurable<float> configurable,
-            int decimals, float rowGap = 14f)
+            int decimals, float rowGap = RemixLayoutRules.DefaultRowGap)
         {
             FloatEntry entry = FindFloatEntry(configurable);
             string label = entry != null ? ModText.RemixLabel(entry.BindKey, labelText) : labelText;
             string description = entry != null
                 ? ModText.RemixDescription(entry.BindKey, entry.DescriptionFallback) : label;
-            OpLabel caption = new OpLabel(new Vector2(RowX, y - 22f), new Vector2(RowLabelWidth, 22f),
+            y -= RemixLayoutRules.FloatCaptionHeight;
+            OpLabel caption = new OpLabel(
+                new Vector2(RemixLayoutRules.RowX, y),
+                new Vector2(RemixLayoutRules.RowLabelWidth, RemixLayoutRules.FloatCaptionHeight),
                 label, FLabelAlignment.Left);
             caption.description = description;
-            y -= 22f;
             tab.AddItems(caption);
-            y -= 40f;
-            OpFloatSlider slider = new OpFloatSlider(configurable, new Vector2(RowX, y), SliderLength, (byte)decimals);
+            y -= RemixLayoutRules.FloatCaptionSliderGap + RemixLayoutRules.FloatSliderHeight;
+            OpFloatSlider slider = new OpFloatSlider(configurable,
+                new Vector2(RemixLayoutRules.RowX, y), (int)RemixLayoutRules.SliderLength, (byte)decimals);
             slider.description = description;
             slider.OnValueChanged += HandleUiValueChanged;
             tab.AddItems(slider);
@@ -869,21 +937,24 @@ namespace AIGame2.RWProto
         }
 
         private void AddBoolRow(OpTab tab, ref float y, string labelText, Configurable<bool> configurable,
-            float rowGap = 14f)
+            float rowGap = RemixLayoutRules.DefaultRowGap)
         {
             BoolEntry entry = FindBoolEntry(configurable);
             string labelTextValue = entry != null ? ModText.RemixLabel(entry.BindKey, labelText) : labelText;
             string description = entry != null
                 ? ModText.RemixDescription(entry.BindKey, entry.DescriptionFallback) : labelText;
-            y -= 30f;
-            OpCheckBox checkBox = new OpCheckBox(configurable, new Vector2(RowX, y));
+            y -= RemixLayoutRules.BoolHeight;
+            OpCheckBox checkBox = new OpCheckBox(configurable, new Vector2(RemixLayoutRules.RowX, y));
             checkBox.description = description;
             checkBox.OnValueChanged += HandleUiValueChanged;
-            OpLabel label = new OpLabel(new Vector2(RowX + 32f, y), new Vector2(RowLabelWidth - 32f, 24f),
+            OpLabel label = new OpLabel(
+                new Vector2(RemixLayoutRules.RowX + RemixLayoutRules.RowLabelCheckboxIndent, y),
+                new Vector2(RemixLayoutRules.RowLabelWidth - RemixLayoutRules.RowLabelCheckboxIndent,
+                    RemixLayoutRules.BoolHeight),
                 labelTextValue, FLabelAlignment.Left);
             label.description = description;
             tab.AddItems(checkBox, label);
-            y -= 30f + rowGap;
+            y -= rowGap;
         }
 
         private void HandleUiValueChanged(UIconfig config, string value, string oldValue)
@@ -945,6 +1016,7 @@ namespace AIGame2.RWProto
                     + "); keeping UI defaults and refusing to write back");
                 return;
             }
+            _movementEnabled.Value = cfg.Movement.Enabled;
             _moveSpeed.Value = cfg.Movement.MoveSpeedMultiplier;
             _jumpSpeed.Value = cfg.Movement.JumpVelocityMultiplier;
             _instantJump.Value = cfg.Movement.InstantJumpBoostMultiplier;
@@ -954,11 +1026,13 @@ namespace AIGame2.RWProto
             _swimMaxSpeed.Value = cfg.ZeroG.SwimMaxSpeed;
             _swimAccel.Value = cfg.ZeroG.SwimAccel;
             _weaponsEnabled.Value = cfg.Weapons.Enabled;
+            _controlsOverride.Value = cfg.Controls.OverrideEnabled;
             _masterVolume.Value = cfg.Audio.MasterVolume;
             _physicalDrops.Value = cfg.Loot.PhysicalDropsEnabled;
             _killAmmoChance.Value = cfg.Loot.KillAmmoChance;
             _lowHealthMedkitChance.Value = cfg.Loot.LowHealthMedkitChance;
             _healthEnabled.Value = cfg.Health.Enabled;
+            _antiHazardEnabled.Value = cfg.AntiHazard.Enabled;
             _pitRescueEnabled.Value = cfg.Health.PitRescueEnabled;
             _pitRescueEdgeInset.Value = cfg.Health.PitRescueEdgeInsetPx;
             _wormGrassRadius.Value = cfg.AntiHazard.WormGrassSuppressRadiusPx;
@@ -967,6 +1041,7 @@ namespace AIGame2.RWProto
             _scavengerHeadshotGore.Value = cfg.ScavengerHeadshot.GoreEnabled;
             _corpseCarvingEnabled.Value = cfg.CorpseCarving.Enabled;
             _corpsePassThroughEnabled.Value = cfg.CorpsePassThrough.Enabled;
+            _sunriseEnabled.Value = cfg.Sunrise.Enabled;
             _hudAutoFadeEnabled.Value = cfg.Hud.AutoFadeEnabled;
             _hudIdleAlpha.Value = cfg.Hud.IdleAlpha;
             _hudBackdropAlpha.Value = cfg.Hud.BackdropAlpha;
@@ -981,6 +1056,10 @@ namespace AIGame2.RWProto
             _kbPickupAlt.Value = cfg.Controls.Pickup.Secondary;
             _kbMelee.Value = cfg.Controls.Melee.Primary;
             _kbMeleeAlt.Value = cfg.Controls.Melee.Secondary;
+            _kbSpecial.Value = cfg.Controls.Special.Primary;
+            _kbSpecialAlt.Value = cfg.Controls.Special.Secondary;
+            _kbToggleWeapons.Value = cfg.Controls.ToggleWeapons.Primary;
+            _kbToggleWeaponsAlt.Value = cfg.Controls.ToggleWeapons.Secondary;
             _kbHeal.Value = cfg.Controls.Heal.Primary;
             _kbHealAlt.Value = cfg.Controls.Heal.Secondary;
             _kbWeaponWheel.Value = cfg.Controls.WeaponWheel.Primary;
@@ -1106,6 +1185,16 @@ namespace AIGame2.RWProto
                         return;
                     }
                     working = next;
+                    // release: keep the controls.override alias in sync when the legacy
+                    // overrideEnabled field is changed from Remix.
+                    if (entry.Section == "controls" && entry.Key == "overrideEnabled")
+                    {
+                        string aliasNext;
+                        if (JsonFieldPatch.TrySetScalar(working, "controls", "override", literal, out aliasNext))
+                        {
+                            working = aliasNext;
+                        }
+                    }
                     changed.Add(entry.Section + "." + entry.Key + "=" + literal);
                 }
                 for (int i = 0; i < _keys.Count; i++)

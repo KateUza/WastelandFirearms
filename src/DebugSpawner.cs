@@ -15,36 +15,26 @@ namespace AIGame2.RWProto
     /// </summary>
     internal static class DebugSpawner
     {
-        private const int ActionCount = 9;
         // release: every visible string is a ModText key; ForOnGui() falls back to English when
         // no CJK OS font can be loaded, so the F7 panel can never render tofu.
         private const string TitleKey = "debug.title";
         private const string HintKey = "debug.hint";
 
-        private static readonly string[] Labels =
-        {
-            "debug.btn.food",
-            "debug.btn.bluefruit",
-            "debug.btn.lantern",
-            "debug.btn.neuron",
-            "debug.btn.glow",
-            "debug.btn.worm",
-            "debug.btn.spear",
-            "debug.btn.refill",
-            "debug.btn.sunrise"
-        };
+        // release: offline actions only. The old merged refill button is split into
+        // independent Add Ammo and Add Medkit actions; no PVP / armor-tape / online controls.
+        private const int ActionFood = 0;
+        private const int ActionBlueFruit = 1;
+        private const int ActionLantern = 2;
+        private const int ActionNeuron = 3;
+        private const int ActionGlow = 4;
+        private const int ActionWorm = 5;
+        private const int ActionSpear = 6;
+        private const int ActionAmmo = 7;
+        private const int ActionMedkit = 8;
+        private const int ActionSunrise = 9;
 
         private static bool _open;
         private static bool _suppressEscape;
-        private static Texture2D _panelTexture;
-        private static Texture2D _borderTexture;
-        private static Texture2D _buttonNormal;
-        private static Texture2D _buttonHover;
-        private static Texture2D _buttonActive;
-        private static GUIStyle _buttonStyle;
-        private static GUIStyle _labelStyle;
-        private static Font _buttonDefaultFont;
-        private static Font _labelDefaultFont;
 
         internal static bool PanelOpen
         {
@@ -106,31 +96,10 @@ namespace AIGame2.RWProto
         {
             _open = false;
             _suppressEscape = false;
-            DestroyTexture(ref _panelTexture);
-            DestroyTexture(ref _borderTexture);
-            DestroyTexture(ref _buttonNormal);
-            DestroyTexture(ref _buttonHover);
-            DestroyTexture(ref _buttonActive);
-            _buttonStyle = null;
-            _labelStyle = null;
-            _buttonDefaultFont = null;
-            _labelDefaultFont = null;
+            PixelGui.Shutdown();
         }
 
-        private static void DestroyTexture(ref Texture2D texture)
-        {
-            if (texture == null) return;
-            try
-            {
-                UnityEngine.Object.Destroy(texture);
-            }
-            catch
-            {
-            }
-            texture = null;
-        }
-
-        // ------------------------------------------------------------------ OnGUI
+        // ------------------------------------------------------------------ OnGUI (white pixel style)
 
         internal static void OnGUI()
         {
@@ -140,71 +109,85 @@ namespace AIGame2.RWProto
                 if (Event.current == null) return;
                 if (Screen.width <= 1 || Screen.height <= 1) return;
                 if (!EnsureStyles()) return;
-                // release: CJK glyph gate. ModText returns null when Chinese is off or when no
-                // verified OS CJK font exists; the styles then keep their stock English fonts
-                // and all text comes from ForOnGui() in English (no tofu boxes).
-                Font onGuiFont = ModText.OnGuiFont;
-                _buttonStyle.font = onGuiFont != null ? onGuiFont : _buttonDefaultFont;
-                _labelStyle.font = onGuiFont != null ? onGuiFont : _labelDefaultFont;
                 if (Event.current.type == EventType.Repaint)
                 {
                     Cursor.visible = true;
                 }
 
+                const float logicalWidth = 286f;
+                const float padLogical = 8f;
                 float scale = Screen.height / 360f;
                 if (scale < 0.5f) scale = 0.5f;
-                float panelWidth = 246f * scale;
-                float pad = 10f * scale;
-                float titleHeight = 18f * scale;
-                float hintHeight = 12f * scale;
-                float buttonHeight = 27f * scale;
-                float gap = 4f * scale;
-                float headerGap = 4f * scale;
-                float panelHeight = pad + titleHeight + hintHeight + headerGap
-                    + ActionCount * buttonHeight + (ActionCount - 1) * gap + pad;
-                float x = Screen.width - panelWidth - 12f * scale;
-                float y = 12f * scale;
+                float titleHeight = 14f * scale;
+                float hintHeight = 10f * scale;
+                float headerGap = 3f * scale;
+                float sectionHeader = 12f * scale;
+                float rowHeight = 18f * scale;
+                float rowGap = 3f * scale;
+                float sectionGap = 4f * scale;
+                // 3 section headers / 6 button rows. At 1366x768 the panel is ~610x474 px; at
+                // 1080p ~858x666 px, so it never reaches the screen center and stays in frame.
+                float panelHeight = (padLogical * 2f + 14f + 10f + 3f
+                    + 3f * 12f + 6f * 18f + (6 + 3) * 3f + 2f * 4f) * scale;
+                float panelWidth = logicalWidth * scale;
+                float pad = padLogical * scale;
+                float x = Screen.width - panelWidth - 10f * scale;
+                float y = 10f * scale;
                 if (x < 0f) x = 0f;
-
-                Rect panel = new Rect(x, y, panelWidth, panelHeight);
-                if (Event.current.type == EventType.Repaint)
+                if (y + panelHeight > Screen.height)
                 {
-                    GUI.DrawTexture(panel, _panelTexture);
-                    float border = Mathf.Max(1f, scale);
-                    GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, border), _borderTexture);
-                    GUI.DrawTexture(new Rect(panel.x, panel.yMax - border, panel.width, border), _borderTexture);
-                    GUI.DrawTexture(new Rect(panel.x, panel.y, border, panel.height), _borderTexture);
-                    GUI.DrawTexture(new Rect(panel.xMax - border, panel.y, border, panel.height), _borderTexture);
+                    y = Mathf.Max(0f, Screen.height - panelHeight);
                 }
+                Rect panel = new Rect(x, y, panelWidth, panelHeight);
+                PixelGui.Panel(panel, scale);
 
-                _labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(12f * scale));
-                _labelStyle.alignment = TextAnchor.MiddleLeft;
-                _labelStyle.fontStyle = FontStyle.Bold;
-                _labelStyle.normal.textColor = new Color(1f, 0.86f, 0.42f, 1f);
-                GUI.Label(new Rect(x + pad, y + pad, panelWidth - pad * 2f, titleHeight),
-                    ModText.ForOnGui(TitleKey), _labelStyle);
+                float leftX = panel.x + pad;
+                float contentWidth = panel.width - pad * 2f;
+                float cursor = panel.y + pad;
+                PixelGui.Label(new Rect(leftX, cursor, contentWidth, titleHeight),
+                    ModText.ForOnGui(TitleKey), 10f, scale, TextAnchor.MiddleLeft, Color.white, true);
+                cursor += titleHeight;
+                PixelGui.Label(new Rect(leftX, cursor, contentWidth, hintHeight),
+                    ModText.ForOnGui(HintKey), 7.5f, scale, TextAnchor.MiddleLeft,
+                    new Color(1f, 1f, 1f, 0.72f), false);
+                cursor += hintHeight + headerGap;
 
-                _labelStyle.fontSize = Mathf.Max(8, Mathf.RoundToInt(9f * scale));
-                _labelStyle.alignment = TextAnchor.MiddleLeft;
-                _labelStyle.fontStyle = FontStyle.Normal;
-                _labelStyle.normal.textColor = new Color(0.72f, 0.78f, 0.8f, 1f);
-                GUI.Label(new Rect(x + pad, y + pad + titleHeight, panelWidth - pad * 2f, hintHeight),
-                    ModText.ForOnGui(HintKey), _labelStyle);
-
-                _buttonStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(12f * scale));
-                float cursorY = y + pad + titleHeight + hintHeight + headerGap;
                 Player player;
                 RoomCamera camera;
                 GameHooks.TryGetLocalPlayerCamera(out player, out camera);
-                for (int i = 0; i < ActionCount; i++)
-                {
-                    Rect button = new Rect(x + pad, cursorY, panelWidth - pad * 2f, buttonHeight);
-                    if (GUI.Button(button, ModText.ForOnGui(Labels[i]), _buttonStyle))
-                    {
-                        Execute(i, player);
-                    }
-                    cursorY += buttonHeight + gap;
-                }
+
+                float colGap = 6f * scale;
+                float colWidth = (contentWidth - colGap) * 0.5f;
+                float rightX = leftX + colWidth + colGap;
+
+                DrawSectionHeader(leftX, contentWidth, ref cursor, "debug.section.supply",
+                    scale, sectionHeader, rowGap);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionAmmo, ModText.ForOnGui("debug.btn.ammo"), false,
+                    ActionMedkit, ModText.ForOnGui("debug.btn.medkit"), false);
+                cursor += sectionGap;
+
+                DrawSectionHeader(leftX, contentWidth, ref cursor, "debug.section.spawn",
+                    scale, sectionHeader, rowGap);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionFood, ModText.ForOnGui("debug.btn.food"), false,
+                    ActionBlueFruit, ModText.ForOnGui("debug.btn.bluefruit"), false);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionLantern, ModText.ForOnGui("debug.btn.lantern"), false,
+                    ActionNeuron, ModText.ForOnGui("debug.btn.neuron"), false);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionGlow, ModText.ForOnGui("debug.btn.glow"), false,
+                    ActionWorm, ModText.ForOnGui("debug.btn.worm"), false);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionSpear, ModText.ForOnGui("debug.btn.spear"), false,
+                    -1, null, false);
+                cursor += sectionGap;
+
+                DrawSectionHeader(leftX, contentWidth, ref cursor, "debug.section.world",
+                    scale, sectionHeader, rowGap);
+                DrawRow(leftX, rightX, colWidth, ref cursor, rowHeight, rowGap, scale, player,
+                    ActionSunrise, ModText.ForOnGui("debug.btn.sunrise"), false,
+                    -1, null, false);
             }
             catch (Exception ex)
             {
@@ -214,74 +197,35 @@ namespace AIGame2.RWProto
 
         private static bool EnsureStyles()
         {
-            if (_panelTexture == null)
-            {
-                _panelTexture = SolidTexture(new Color(0.04f, 0.05f, 0.08f, 0.95f));
-                _borderTexture = SolidTexture(new Color(0.72f, 0.58f, 0.28f, 1f));
-                _buttonNormal = SolidTexture(new Color(0.10f, 0.12f, 0.17f, 1f));
-                _buttonHover = SolidTexture(new Color(0.24f, 0.19f, 0.08f, 1f));
-                _buttonActive = SolidTexture(new Color(0.88f, 0.72f, 0.32f, 1f));
-            }
-            if (_panelTexture == null || _buttonNormal == null) return false;
-
-            if (_buttonStyle == null)
-            {
-                _buttonStyle = GUI.skin != null ? new GUIStyle(GUI.skin.button) : new GUIStyle();
-                _buttonStyle.alignment = TextAnchor.MiddleCenter;
-                _buttonStyle.fontStyle = FontStyle.Bold;
-                _buttonStyle.richText = false;
-                _buttonStyle.wordWrap = false;
-                _buttonStyle.clipping = TextClipping.Clip;
-                _buttonStyle.border = new RectOffset(0, 0, 0, 0);
-                _buttonStyle.margin = new RectOffset(0, 0, 0, 0);
-                _buttonStyle.padding = new RectOffset(0, 0, 0, 0);
-                _buttonStyle.normal.background = _buttonNormal;
-                _buttonStyle.normal.textColor = new Color(0.94f, 0.92f, 0.84f, 1f);
-                _buttonStyle.hover.background = _buttonHover;
-                _buttonStyle.hover.textColor = new Color(1f, 0.94f, 0.7f, 1f);
-                _buttonStyle.active.background = _buttonActive;
-                _buttonStyle.active.textColor = new Color(0.08f, 0.06f, 0.02f, 1f);
-                _buttonStyle.focused.background = _buttonNormal;
-                _buttonStyle.focused.textColor = new Color(0.94f, 0.92f, 0.84f, 1f);
-                _buttonStyle.onNormal.background = _buttonNormal;
-                _buttonStyle.onNormal.textColor = new Color(0.94f, 0.92f, 0.84f, 1f);
-                _buttonStyle.onHover.background = _buttonHover;
-                _buttonStyle.onHover.textColor = new Color(1f, 0.94f, 0.7f, 1f);
-                _buttonStyle.onActive.background = _buttonActive;
-                _buttonStyle.onActive.textColor = new Color(0.08f, 0.06f, 0.02f, 1f);
-                _buttonStyle.onFocused.background = _buttonNormal;
-                _buttonStyle.onFocused.textColor = new Color(0.94f, 0.92f, 0.84f, 1f);
-            }
-            if (_labelStyle == null)
-            {
-                _labelStyle = GUI.skin != null ? new GUIStyle(GUI.skin.label) : new GUIStyle();
-                _labelStyle.wordWrap = false;
-                _labelStyle.richText = false;
-                _labelStyle.clipping = TextClipping.Clip;
-                _labelStyle.padding = new RectOffset(0, 0, 0, 0);
-                _labelStyle.margin = new RectOffset(0, 0, 0, 0);
-            }
-            if (_buttonDefaultFont == null) _buttonDefaultFont = _buttonStyle != null ? _buttonStyle.font : null;
-            if (_labelDefaultFont == null) _labelDefaultFont = _labelStyle != null ? _labelStyle.font : null;
-            return true;
+            return PixelGui.Prepare();
         }
 
-        private static Texture2D SolidTexture(Color color)
+        private static void DrawSectionHeader(float x, float width, ref float cursor, string key,
+            float scale, float headerHeight, float gap)
         {
-            try
+            PixelGui.Label(new Rect(x, cursor, width, headerHeight), ModText.ForOnGui(key),
+                8f, scale, TextAnchor.MiddleLeft, Color.white, true);
+            float thickness = Mathf.Max(1f, 0.5f * scale);
+            PixelGui.Divider(new Rect(x, cursor + headerHeight - thickness, width, thickness), 0.6f);
+            cursor += headerHeight + gap;
+        }
+
+        private static void DrawRow(float leftX, float rightX, float colWidth, ref float cursor,
+            float rowHeight, float rowGap, float scale, Player player,
+            int leftAction, string leftLabel, bool leftOn,
+            int rightAction, string rightLabel, bool rightOn)
+        {
+            if (leftAction >= 0 && PixelGui.Button(new Rect(leftX, cursor, colWidth, rowHeight),
+                    leftLabel, 8.5f, scale, true, leftOn))
             {
-                Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-                texture.hideFlags = HideFlags.HideAndDontSave;
-                texture.filterMode = FilterMode.Point;
-                texture.SetPixel(0, 0, color);
-                texture.Apply();
-                return texture;
+                Execute(leftAction, player);
             }
-            catch (Exception ex)
+            if (rightAction >= 0 && PixelGui.Button(new Rect(rightX, cursor, colWidth, rowHeight),
+                    rightLabel, 8.5f, scale, true, rightOn))
             {
-                RWProtoPlugin.LogErrorOnce("debug-spawner-texture", ex);
-                return null;
+                Execute(rightAction, player);
             }
+            cursor += rowHeight + rowGap;
         }
 
         // ------------------------------------------------------------------ actions
@@ -298,31 +242,34 @@ namespace AIGame2.RWProto
                 HudConfig hud = RWConfig.Current.Hud;
                 switch (action)
                 {
-                    case 0:
+                    case ActionFood:
                         DoFood(player, hud);
                         break;
-                    case 1:
+                    case ActionBlueFruit:
                         DoSpawnItem(player, AbstractPhysicalObject.AbstractObjectType.DangleFruit, "debug.label.bluefruit", hud);
                         break;
-                    case 2:
+                    case ActionLantern:
                         DoSpawnItem(player, AbstractPhysicalObject.AbstractObjectType.Lantern, "debug.label.lantern", hud);
                         break;
-                    case 3:
+                    case ActionNeuron:
                         DoSpawnItem(player, AbstractPhysicalObject.AbstractObjectType.SSOracleSwarmer, "debug.label.neuron", hud);
                         break;
-                    case 4:
+                    case ActionGlow:
                         DoToggleGlow(player, hud);
                         break;
-                    case 5:
+                    case ActionWorm:
                         DoSpawnCreature(player, CreatureTemplate.Type.TubeWorm, "debug.label.worm", hud);
                         break;
-                    case 6:
+                    case ActionSpear:
                         DoSpawnSpear(player, hud);
                         break;
-                    case 7:
-                        DoRefill(player, hud);
+                    case ActionAmmo:
+                        DoAddAmmo(player, hud);
                         break;
-                    case 8:
+                    case ActionMedkit:
+                        DoAddMedkit(player, hud);
+                        break;
+                    case ActionSunrise:
                         DoPreviewSunrise(player, hud);
                         break;
                 }
@@ -448,21 +395,18 @@ namespace AIGame2.RWProto
             }
         }
 
-        private static void DoRefill(Player player, HudConfig hud)
+        private static void DoAddAmmo(Player player, HudConfig hud)
         {
             WeaponsConfig wcfg = RWConfig.Current.Weapons;
-            if (!wcfg.Enabled)
-            {
-                HudPanel.Toast(ModText.ForOnGui("debug.toast.weapons_disabled"), hud.WarningColor, 1.0f);
-                return;
-            }
             PlayerArsenal arsenal = WeaponSystem.GetOrCreate(player);
-            if (arsenal == null || arsenal.Slots == null)
+            if (arsenal == null || arsenal.Slots == null || wcfg == null || wcfg.Entries == null
+                || wcfg.Entries.Count == 0)
             {
                 HudPanel.Toast(ModText.ForOnGui("debug.toast.refill_failed"), hud.WarningColor, 1.0f);
                 return;
             }
             int count = Mathf.Min(arsenal.Slots.Length, wcfg.Entries.Count);
+            bool touched = false;
             for (int i = 0; i < count; i++)
             {
                 WeaponState state = arsenal.Slots[i];
@@ -473,9 +417,26 @@ namespace AIGame2.RWProto
                 state.Reloading = false;
                 state.ReloadInsertSoundPlayed = false;
                 state.NextFireTime = Mathf.Min(state.NextFireTime, Time.unscaledTime);
+                touched = true;
+            }
+            if (!touched)
+            {
+                HudPanel.Toast(ModText.ForOnGui("debug.toast.refill_failed"), hud.WarningColor, 1.0f);
+                return;
+            }
+            HudPanel.Toast(ModText.ForOnGui("debug.toast.ammo_added"), hud.AccentColor, 1.0f);
+        }
+
+        private static void DoAddMedkit(Player player, HudConfig hud)
+        {
+            PlayerArsenal arsenal = WeaponSystem.GetOrCreate(player);
+            if (arsenal == null)
+            {
+                HudPanel.Toast(ModText.ForOnGui("debug.toast.refill_failed"), hud.WarningColor, 1.0f);
+                return;
             }
             arsenal.Medkits += 1;
-            HudPanel.Toast(ModText.ForOnGui("debug.toast.ammo_full"), hud.AccentColor, 1.1f);
+            HudPanel.Toast(ModText.ForOnGui("debug.toast.medkit_added"), hud.AccentColor, 1.0f);
         }
 
         /// <summary>

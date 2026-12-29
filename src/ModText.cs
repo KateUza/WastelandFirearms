@@ -363,7 +363,7 @@ namespace AIGame2.RWProto
 
             // ---- language control + tab names
             add("lang.label", "UI Language", "界面语言");
-            add("lang.button", "UI Language: {0}", "界面语言：{0}");
+            add("lang.button", "Lang: {0}", "语言：{0}");
             add("lang.mode.auto", "Auto (Follow Game)", "自动跟随");
             add("lang.mode.en", "English", "English");
             add("lang.mode.zh", "Chinese (Simplified)", "简体中文");
@@ -401,7 +401,15 @@ namespace AIGame2.RWProto
             add("remix.desc.disable_crouch_charge_jump", "Movement: disable the crouch charge jump to prevent accidental super-jumps; the SU_A43 opening air wall is lifted automatically while movement is enabled. Untick to restore the vanilla crouch charge jump.", "移动：禁用趴地蓄力跳以防误触；模组移动功能启用时已自动解除 SU_A43 开局的空气墙。取消勾选可恢复原版趴地蓄力跳。");
 
             add("remix.label.weapons_enabled", "Weapons Enabled", "启用武器");
-            add("remix.desc.weapons_enabled", "Combat: master weapon switch.", "战斗：武器总开关。");
+            add("remix.desc.weapons_enabled", "Combat: master weapon switch (initial session state; F6 toggles it live).", "战斗：武器总开关（作为当前会话的初始状态；F6 可在游戏内随时切换）。");
+            add("remix.label.controls_override", "Take Over Keyboard/Mouse", "接管键鼠输入");
+            add("remix.desc.controls_override", "Controls: take over keyboard and mouse input. Off hands keyboard and gamepad control back to vanilla.", "按键：接管键盘与鼠标输入。关闭后完全交还原版键盘/手柄操作。");
+            add("remix.label.movement_enabled", "Movement & Sprint Enhancements", "移动与冲刺增强");
+            add("remix.desc.movement_enabled", "Movement: master switch for custom speed, jump, sprint, zero-G and ledge assists. Off restores vanilla movement parameters.", "移动：自定义移动、跳跃、冲刺、零重力与抓边辅助的总开关。关闭后恢复原版移动参数。");
+            add("remix.label.anti_hazard_enabled", "Anti-Hazard Countermeasures", "全生态危害反制");
+            add("remix.desc.anti_hazard_enabled", "Survival: master switch for all anti-hazard countermeasures.", "生存：全生态危害反制的总开关。");
+            add("remix.label.sunrise_enabled", "High-Altitude Cloud Sunrise", "高空云海日出");
+            add("remix.desc.sunrise_enabled", "Sunrise: master switch for the high-altitude cloud sunrise.", "画面：高空云海日出的总开关。");
             add("remix.label.master_volume", "Gun Audio Master Volume", "枪械音量总控");
             add("remix.desc.master_volume", "Combat: gun audio master volume.", "战斗：枪械音效总音量。");
             add("remix.label.loot_physical_drops", "Physical Loot Drops", "实体战利品掉落");
@@ -459,6 +467,14 @@ namespace AIGame2.RWProto
             add("remix.desc.kb_melee", "Controls: quick melee (primary).", "按键：快速近战（主键）。");
             add("remix.label.kb_melee_alt", "Melee Alt", "近战副键");
             add("remix.desc.kb_melee_alt", "Controls: quick melee (alternate).", "按键：快速近战（副键）。");
+            add("remix.label.kb_special", "Special Key", "特殊键");
+            add("remix.desc.kb_special", "Controls: optional Watcher special key, OR'ed with the vanilla special input (spec). Default None.", "按键：可选的观望者特殊键，与观望者原版特殊输入（spec）取并集。默认无。");
+            add("remix.label.kb_special_alt", "Special Alt", "特殊键副键");
+            add("remix.desc.kb_special_alt", "Controls: optional Watcher special key (alternate).", "按键：可选的观望者特殊键（副键）。");
+            add("remix.label.kb_toggle_weapons", "Toggle Weapons", "一键开关武器");
+            add("remix.desc.kb_toggle_weapons", "Controls: toggle weapons / normal mode for the current session (default F6).", "按键：在当前会话切换武器模式与正常模式（默认 F6）。");
+            add("remix.label.kb_toggle_weapons_alt", "Toggle Alt", "开关武器副键");
+            add("remix.desc.kb_toggle_weapons_alt", "Controls: toggle weapons / normal mode (alternate).", "按键：切换武器模式与正常模式（副键）。");
             add("remix.label.kb_heal", "Heal", "治疗");
             add("remix.desc.kb_heal", "Controls: use medkit (primary).", "按键：使用医疗包（主键）。");
             add("remix.label.kb_heal_alt", "Heal Alt", "治疗副键");
@@ -487,16 +503,16 @@ namespace AIGame2.RWProto
             add("remix.desc.kb_debug", "Debug: debug spawner panel toggle.", "调试：开关调试刷物面板。");
 
             // ---- Controls tab static text
-            add("remix.controls.hint", "Click a key, press a new key (Esc = None). Click Apply to save.", "点击键位后按下新键（Esc = 无）。点击 Apply 保存。");
-            add("remix.controls.presets", "Quick presets (click one, then click Apply):", "快速预设（点击一项，再点击 Apply）：");
+            add("remix.controls.hint", "Click a key, press a new key. Esc = None. Apply saves.", "点击键位后按新键，Esc = 无，点击应用保存。");
+            add("remix.controls.presets", "Quick presets (click one, then click Apply):", "快速预设（点击一项，再点击应用）：");
             add("remix.controls.standard", "Standard Keyboard", "标准键盘");
             add("remix.controls.g502", "G502 + Standard", "G502 + 标准键盘");
-            add("remix.controls.standard.desc", "Plain keyboard layout: E/R/G/C/V/Q/Tab/B/LeftShift, keeping Mouse1 reload, Mouse2 map and H heal.", "纯键盘布局：E/R/G/C/V/Q/Tab/B/LeftShift，保留鼠标左键换弹、鼠标右键地图与 H 治疗。");
-            add("remix.controls.g502.desc", "Restore the RW-1.4.7 dual layout: keyboard primaries with G502-compatible secondary keys.", "恢复 RW-1.4.7 双键位布局：键盘主键 + G502 兼容副键。");
-            add("remix.controls.footer", "Presets only edit the Controls tab; Apply writes rw_tuning.json.", "预设只修改按键页；点击 Apply 才会写入 rw_tuning.json。");
+            add("remix.controls.standard.desc", "Plain keyboard layout: E/R/G/F/V/Q/Tab/B/LeftShift, with melee on F / F3 and F6 toggling weapons; keeps Mouse1 reload, Mouse2 map and H heal.", "纯键盘布局：E/R/G/F/V/Q/Tab/B/LeftShift，近战为 F / F3，F6 开关武器；保留鼠标左键换弹、鼠标右键地图与 H 治疗。");
+            add("remix.controls.g502.desc", "Restore the dual layout: keyboard primaries with G502-compatible secondary keys.", "恢复双键位布局：键盘主键 + G502 兼容副键。");
+            add("remix.controls.footer", "Presets only edit this tab; Apply writes rw_tuning.json.", "预设只修改按键页；点击应用才会写入 rw_tuning.json。");
 
             // ---- Config tab
-            add("remix.config.title", "Manage, backup, and share your mod settings without editing files.", "无需编辑文件，即可管理、备份与分享模组设置。");
+            add("remix.config.title", "Manage, back up, and share settings without editing files.", "无需编辑文件，即可管理、备份与分享模组设置。");
             add("remix.config.backup", "Local File Backup", "本地文件备份");
             add("remix.config.folder", "Folder: Documents\\{0}", "文件夹：Documents\\{0}");
             add("remix.config.export", "Export Backup File", "导出备份文件");
@@ -530,6 +546,8 @@ namespace AIGame2.RWProto
 
             // ---- gameplay toasts
             add("toast.weapon_switched", "WEAPON {0}", "已切至 {0}");
+            add("toast.weapons_on", "WEAPON MODE", "武器模式");
+            add("toast.weapons_off", "NORMAL MODE (WEAPONS OFF)", "正常模式（已关闭武器）");
             add("toast.mag_full", "MAG FULL", "弹匣已满");
             add("toast.no_reserve", "NO RESERVE", "无备弹");
             add("toast.reloading", "RELOADING", "换弹中");
@@ -561,6 +579,11 @@ namespace AIGame2.RWProto
             // ---- F7 debug panel
             add("debug.title", "F7 DEBUG SPAWNER", "F7 调试面板");
             add("debug.hint", "F7 / ESC CLOSE", "F7 / ESC 关闭");
+            add("debug.section.supply", "SUPPLY", "补给");
+            add("debug.section.spawn", "SPAWN", "生成");
+            add("debug.section.world", "WORLD", "世界");
+            add("debug.btn.ammo", "ADD AMMO", "加弹药");
+            add("debug.btn.medkit", "ADD MEDKIT", "加血包");
             add("debug.btn.food", "FOOD +1 PIP", "食物 +1 格");
             add("debug.btn.bluefruit", "SPAWN BLUE FRUIT", "生成蓝果");
             add("debug.btn.lantern", "SPAWN LANTERN", "生成灯笼");
@@ -582,6 +605,8 @@ namespace AIGame2.RWProto
             add("debug.toast.weapons_disabled", "WEAPONS DISABLED", "武器已禁用");
             add("debug.toast.refill_failed", "REFILL FAILED", "补给失败");
             add("debug.toast.ammo_full", "AMMO FULL +1 MEDKIT", "弹药已满 +1 医疗包");
+            add("debug.toast.ammo_added", "AMMO REFILLED", "弹药已补满");
+            add("debug.toast.medkit_added", "MEDKIT +1", "医疗包 +1");
             add("debug.toast.preview_stopped", "SUNRISE PREVIEW STOPPED", "日出预览已停止");
             add("debug.toast.preview", "SUNRISE PREVIEW", "日出预览");
             add("debug.toast.not_above_clouds", "NOT ABOVE CLOUDS", "不在云端之上");

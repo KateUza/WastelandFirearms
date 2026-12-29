@@ -281,8 +281,14 @@ namespace AIGame2.RWProto
         internal KeyPair Reload = new KeyPair(KeyCode.R, KeyCode.Mouse1);
         internal KeyPair Sprint = new KeyPair(KeyCode.LeftShift, KeyCode.None);
         internal KeyPair Heal = new KeyPair(KeyCode.V, KeyCode.H);
-        // release: idle quick melee (zero ammo). Primary C, secondary F3.
-        internal KeyPair Melee = new KeyPair(KeyCode.C, KeyCode.F3);
+        // release: idle quick melee (zero ammo). Primary F so the vanilla Watcher special
+        // key (C) stays free; the G502-friendly F3 stays as the secondary.
+        internal KeyPair Melee = new KeyPair(KeyCode.F, KeyCode.F3);
+        // release: optional Watcher/DLC special key. None by default; the runtime input
+        // builder ORs it with the vanilla special input instead of replacing it.
+        internal KeyPair Special = new KeyPair(KeyCode.None, KeyCode.None);
+        // release: one-key weapons / normal-mode toggle for the current session.
+        internal KeyPair ToggleWeapons = new KeyPair(KeyCode.F6, KeyCode.None);
         // release: primary G for a plain keyboard, F2 kept as the G502-friendly secondary.
         internal KeyPair WeaponWheel = new KeyPair(KeyCode.G, KeyCode.F2);
         internal KeyPair Inventory = new KeyPair(KeyCode.B, KeyCode.RightAlt);
@@ -306,7 +312,17 @@ namespace AIGame2.RWProto
         internal void Apply(Dictionary<string, object> s)
         {
             if (s == null) return;
-            OverrideEnabled = JsonRead.Bool(s, "overrideEnabled", OverrideEnabled);
+            // 1.0.2: controls.override (the short alias) is accepted as an alias;
+            // when both keys exist the explicit override wins. overrideEnabled stays the legacy
+            // key and the one Remix writes (keeping both in sync when override is present).
+            if (s.ContainsKey("override"))
+            {
+                OverrideEnabled = JsonRead.Bool(s, "override", OverrideEnabled);
+            }
+            else
+            {
+                OverrideEnabled = JsonRead.Bool(s, "overrideEnabled", OverrideEnabled);
+            }
             MoveUp = ReadPair(s, "moveUpKey", "moveUpAltKey", MoveUp);
             MoveDown = ReadPair(s, "moveDownKey", "moveDownAltKey", MoveDown);
             MoveLeft = ReadPair(s, "moveLeftKey", "moveLeftAltKey", MoveLeft);
@@ -320,6 +336,8 @@ namespace AIGame2.RWProto
             Sprint = ReadPair(s, "sprintKey", "sprintAltKey", Sprint);
             Heal = ReadPair(s, "healKey", "healAltKey", Heal);
             Melee = ReadPair(s, "meleeKey", "meleeAltKey", Melee);
+            Special = ReadPair(s, "specialKey", "specialAltKey", Special);
+            ToggleWeapons = ReadPair(s, "toggleWeaponsKey", "toggleWeaponsAltKey", ToggleWeapons);
             WeaponWheel = ReadPair(s, "weaponWheelKey", "weaponWheelAltKey", WeaponWheel);
             // Backward compatibility: older release configs named the same reserved action
             // weaponNextKey/weaponNextAltKey. Prefer the explicit weaponWheel* fields.
@@ -359,13 +377,79 @@ namespace AIGame2.RWProto
 
         internal void Validate()
         {
+            List<string> duplicates = DuplicateKeyWarnings();
+            for (int i = 0; i < duplicates.Count; i++)
+            {
+                if (!Warnings.Contains(duplicates[i])) Warnings.Add(duplicates[i]);
+            }
+        }
+
+        /// <summary>
+        /// release: pure duplicate-binding check shared with the regression suite. Returns one
+        /// human-readable warning per repeated non-None KeyCode; bindings are never rewritten
+        /// automatically. The shipped defaults must return an empty list.
+        /// </summary>
+        internal List<string> DuplicateKeyWarnings()
+        {
+            List<string> names = new List<string>();
+            List<KeyPair> pairs = new List<KeyPair>();
+            AddBinding(names, pairs, "moveUp", MoveUp);
+            AddBinding(names, pairs, "moveDown", MoveDown);
+            AddBinding(names, pairs, "moveLeft", MoveLeft);
+            AddBinding(names, pairs, "moveRight", MoveRight);
+            AddBinding(names, pairs, "jump", Jump);
+            AddBinding(names, pairs, "pickup", Pickup);
+            AddBinding(names, pairs, "throw", Throw);
+            AddBinding(names, pairs, "map", Map);
+            AddBinding(names, pairs, "fire", Fire);
+            AddBinding(names, pairs, "reload", Reload);
+            AddBinding(names, pairs, "sprint", Sprint);
+            AddBinding(names, pairs, "heal", Heal);
+            AddBinding(names, pairs, "melee", Melee);
+            AddBinding(names, pairs, "special", Special);
+            AddBinding(names, pairs, "toggleWeapons", ToggleWeapons);
+            AddBinding(names, pairs, "weaponWheel", WeaponWheel);
+            AddBinding(names, pairs, "inventory", Inventory);
+            AddBinding(names, pairs, "weapon1", Weapon1);
+            AddBinding(names, pairs, "weapon2", Weapon2);
+            AddBinding(names, pairs, "weapon3", Weapon3);
+
+            List<string> warnings = new List<string>();
+            Dictionary<KeyCode, string> seen = new Dictionary<KeyCode, string>();
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                string primaryOwner = names[i] + ".primary";
+                string secondaryOwner = names[i] + ".secondary";
+                CheckDuplicate(seen, warnings, primaryOwner, pairs[i].Primary);
+                CheckDuplicate(seen, warnings, secondaryOwner, pairs[i].Secondary);
+            }
+            return warnings;
+        }
+
+        private static void AddBinding(List<string> names, List<KeyPair> pairs, string name, KeyPair pair)
+        {
+            names.Add(name);
+            pairs.Add(pair);
+        }
+
+        private static void CheckDuplicate(Dictionary<KeyCode, string> seen, List<string> warnings,
+            string owner, KeyCode key)
+        {
+            if (key == KeyCode.None) return;
+            string existing;
+            if (seen.TryGetValue(key, out existing))
+            {
+                warnings.Add("controls." + owner + " duplicates " + existing + " (" + key + ")");
+                return;
+            }
+            seen[key] = owner;
         }
 
         internal string Describe()
         {
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "controls[override={0} move={1}/{2}/{3}/{4} jump={5} pickup={6} throw={7} map={8} fire={9} reload={10} sprint={11} heal={12} melee={13} weaponWheel={14} inventory={15} weaponSlots={16}/{17}/{18}]",
+                "controls[override={0} move={1}/{2}/{3}/{4} jump={5} pickup={6} throw={7} map={8} fire={9} reload={10} sprint={11} heal={12} melee={13} special={14} toggleWeapons={15} weaponWheel={16} inventory={17} weaponSlots={18}/{19}/{20}]",
                 OverrideEnabled ? "on" : "off",
                 MoveUp.Describe(),
                 MoveDown.Describe(),
@@ -380,6 +464,8 @@ namespace AIGame2.RWProto
                 Sprint.Describe(),
                 Heal.Describe(),
                 Melee.Describe(),
+                Special.Describe(),
+                ToggleWeapons.Describe(),
                 WeaponWheel.Describe(),
                 Inventory.Describe(),
                 Weapon1.Describe(),
@@ -773,8 +859,8 @@ namespace AIGame2.RWProto
             KeyPair[] pairs =
             {
                 c.MoveUp, c.MoveDown, c.MoveLeft, c.MoveRight, c.Jump, c.Pickup, c.Throw,
-                c.Map, c.Fire, c.Reload, c.Sprint, c.Heal, c.WeaponWheel, c.Inventory,
-                c.Weapon1, c.Weapon2, c.Weapon3
+                c.Map, c.Fire, c.Reload, c.Sprint, c.Heal, c.Melee, c.Special, c.ToggleWeapons,
+                c.WeaponWheel, c.Inventory, c.Weapon1, c.Weapon2, c.Weapon3
             };
             for (int i = 0; i < pairs.Length; i++)
             {
@@ -2068,8 +2154,12 @@ namespace AIGame2.RWProto
     ""fireAltKey"": """",
     ""reloadKey"": ""R"",
     ""reloadAltKey"": ""Mouse1"",
-    ""meleeKey"": ""C"",
+    ""meleeKey"": ""F"",
     ""meleeAltKey"": ""F3"",
+    ""specialKey"": """",
+    ""specialAltKey"": """",
+    ""toggleWeaponsKey"": ""F6"",
+    ""toggleWeaponsAltKey"": """",
     ""sprintKey"": ""LeftShift"",
     ""sprintAltKey"": """",
     ""healKey"": ""V"",

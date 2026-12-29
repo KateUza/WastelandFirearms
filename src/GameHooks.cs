@@ -297,7 +297,7 @@ namespace AIGame2.RWProto
             ThreatPulseFilter.Install();
             if (RWProtoPlugin.Log != null)
             {
-                RWProtoPlugin.Log.LogInfo("[hooks] installed: Player.Update, Player.UpdateBodyMode, Player.Jump, Player.Die, Player.PyroDeath, Player.TerrainImpact, Creature.Violence, Creature.Die, Creature.Update, LizardAI.Update, Weapon.Thrown, RWInput.PlayerInput, RWInput.CheckPauseButton, DaddyCorruption.Update, DaddyCorruption.LittleLeg.Update, TentaclePlant.Update, TentaclePlant.Collide, WormGrass.Update, WormGrass.WormGrassPatch.Update, WormGrass.Worm.Update, WormGrass.Worm.Reset, Centipede.Shock, Room.Update, RoomSpecificScript.SU_A43SuperJumpOnly.Update, HighAltitudeSunrise (incl. RainWorldGame.ShutDownProcess), ScavengerGraphics.DrawSprites, MoreSlugcats.ThreatPulser.Update/Draw; F8/F7 handled by plugin Update");
+                RWProtoPlugin.Log.LogInfo("[hooks] installed: Player.Update, Player.UpdateBodyMode, Player.Jump, Player.Die, Player.PyroDeath, Player.TerrainImpact, Creature.Violence, Creature.Die, Creature.Update, LizardAI.Update, Weapon.Thrown, RWInput.PlayerInput, RWInput.CheckPauseButton, DaddyCorruption.Update, DaddyCorruption.LittleLeg.Update, TentaclePlant.Update, TentaclePlant.Collide, WormGrass.Update, WormGrass.WormGrassPatch.Update, WormGrass.Worm.Update, WormGrass.Worm.Reset, Centipede.Shock, Room.Update, RoomSpecificScript.SU_A43SuperJumpOnly.Update, HighAltitudeSunrise (incl. RainWorldGame.ShutDownProcess), ScavengerGraphics.DrawSprites, MoreSlugcats.ThreatPulser.Update/Draw; F8/F6/F7 handled by plugin Update");
             }
         }
 

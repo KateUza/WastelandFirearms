@@ -343,24 +343,21 @@ namespace AIGame2.RWProto
             AttachToHud(hud);
 
             CrosshairConfig cfg = RWConfig.Current.Crosshair;
-            if (DebugSpawner.PanelOpen)
-            {
-                // release: the F7 debug panel owns the mouse. Hide the pixel crosshair and always
-                // show the OS cursor so buttons are clickable; closing the panel restores both.
-                _crosshairRoot.isVisible = false;
-                Cursor.visible = true;
-            }
-            else if (cfg.Enabled)
+            bool weaponsActive = WeaponSystem.WeaponsActive;
+            if (WeaponModeRules.ShouldShowCrosshair(weaponsActive, cfg.Enabled, DebugSpawner.PanelOpen))
             {
                 // Same conversion pair as the gun (AimMath), so the crosshair sits exactly on the
                 // screen point the bullet is traced through.
                 Vector2 screenAim = AimMath.WorldToScreen(camera, AimMath.MouseWorld(camera));
                 LayoutCrosshair(screenAim, cfg);
                 _crosshairRoot.isVisible = true;
-                Cursor.visible = !cfg.HideSystemCursor;
+                Cursor.visible = !WeaponModeRules.ShouldHideSystemCursor(weaponsActive, cfg.Enabled,
+                    DebugSpawner.PanelOpen, cfg.HideSystemCursor);
             }
             else
             {
+                // release: normal mode (weapons off) or the F7 panel hides the pixel crosshair
+                // and always restores the OS cursor so keyboard/mouse remains usable.
                 _crosshairRoot.isVisible = false;
                 RestoreCursor();
             }

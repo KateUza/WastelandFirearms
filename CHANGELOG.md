@@ -3,6 +3,29 @@
 All notable public releases of Wasteland Firearms are documented here. Each entry is bilingual.
 荒原军械的公开版本更新记录如下，每条均提供中英双语说明。
 
+## v1.0.2 — 2026-12-30
+
+### Bug fixes / 问题修复
+
+- **The Watcher DLC input passthrough / 观望者 DLC 输入透传** — The keyboard and mouse takeover previously swallowed The Watcher's special input (`InputPackage.spec`), so stealth and other DLC abilities could stop working. The mod now preserves the complete vanilla `InputPackage.spec` and all DLC fields. The default melee key moves from `C` to `F` (alternate `F3`) to leave vanilla `C` free, and the Controls tab gains optional custom Special Key slots.
+  键鼠接管此前会吞掉观望者（The Watcher）DLC 的特殊键输入，导致隐身等能力失效。现已完整透传原版 `InputPackage.spec` 及全部 DLC 字段；默认近战键由 `C` 调整为 `F`（副键 `F3`）以避让原版 `C` 键，并在按键页新增可自定义的特殊键槽位。
+
+### New features / 新增内容
+
+- **Normal mode / one-key weapon toggle / 正常模式与一键开关武器** — Press `F6` at any time (or use the switch on the Remix Combat tab) to toggle the weapon system for the current session. With weapons off, the gun sprite and crosshair are hidden, the system cursor is restored, and fire, reload, melee, weapon-wheel input and 360-degree throw redirection are blocked. The three-pip health buffer, medkits and movement upgrades keep working normally.
+  游戏内默认按 `F6` 随时切换（也可在 Remix 战斗页开关）：关闭武器后隐藏枪身与准星、恢复系统光标、屏蔽开火/换弹/近战/轮盘/360° 投掷重定向，同时保留血条缓冲、医疗包与移动增强正常运行。
+
+- **Six Remix master switches / Remix 六大板块总开关** — Every Remix page now starts with a master switch: keyboard and mouse input takeover (turn it off to restore vanilla two-handed keyboard or gamepad controls, which helps with Spearmaster / Watcher left-hand workload), movement and sprint upgrades, the weapon system, the three-pip health buffer, ecosystem hazard counterplay, and high-altitude sunrise.
+  Remix 各页顶部开放六大板块独立总开关：接管键鼠输入（关掉即可恢复原版双手键盘或手柄操作，缓解炸猫/观望者左手操作负担）、移动与冲刺增强、武器系统、三格血量缓冲、全生态危害反制、高空云海日出。
+
+- **F7 debug panel restyle / F7 调试面板重构** — The panel now uses Rain World's own white pixel-frame style, and the supply button is split into separate **Add Ammo** and **Add Medkit** buttons.
+  重构为雨世界原版同款白色像素边框风格，并将补给按钮拆分为独立的「加弹药」与「加血包」。
+
+### Upgrade note / 升级提示
+
+- Existing `rw_tuning.json` files keep their old key bindings after upgrading. If melee is still bound to `C` and conflicts with The Watcher, rebind it on the Controls tab or reset the configuration.
+  从旧版升级的玩家：既有 `rw_tuning.json` 会保留旧按键。若近战仍在 `C` 键并导致与观望者冲突，可在按键页改键或重置配置。
+
 ## v1.0.1 — 2026-12-29
 
 ### Bug fixes / 问题修复

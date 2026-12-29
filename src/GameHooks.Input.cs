@@ -56,30 +56,11 @@ namespace AIGame2.RWProto
 
         private static Player.InputPackage BuildKeyboardInput(Player.InputPackage result, ControlsConfig controls)
         {
-            int x = 0;
-            int y = 0;
-            if (controls.MoveLeft.AnyHeld()) x -= 1;
-            if (controls.MoveRight.AnyHeld()) x += 1;
-            if (controls.MoveDown.AnyHeld()) y -= 1;
-            if (controls.MoveUp.AnyHeld()) y += 1;
-
-            result.x = x;
-            result.y = y;
-            Vector2 analogueDir = new Vector2(x, y);
-            if (analogueDir.sqrMagnitude > 1f) analogueDir.Normalize();
-            result.analogueDir = analogueDir;
-            result.downDiagonal = y < 0 && x != 0 ? x : 0;
-
-            result.jmp = controls.Jump.AnyHeld();
-            // RightControl (G502 thumb-forward) or E grabs/eats. This hook only runs in an
-            // active, unpaused room; pause/menu input never reaches it.
-            result.pckp = controls.Pickup.AnyHeld();
-            result.thrw = controls.Throw.AnyHeld();
-            result.mp = controls.Map.AnyHeld();
-            result.spec = false;
-            result.gamePad = false;
-            // controllerType and crouchToggle stay as the game reported them.
-            return result;
+            // release: mutate the package the game returned instead of constructing a new
+            // Player.InputPackage. KeyboardInputRules only writes the controlled movement/jump/
+            // pickup/throw/map fields and ORs the optional Special binding into the vanilla spec
+            // bit, so spec, crouchToggle, gamePad and controllerType are preserved.
+            return KeyboardInputRules.Build(result, controls, Input.GetKey);
         }
     }
 }
