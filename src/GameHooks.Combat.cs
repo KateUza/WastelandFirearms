@@ -1134,20 +1134,48 @@ namespace AIGame2.RWProto
             IntVector2 direction, float speed, bool firstContact)
         {
             bool tune = IsTunablePlayer(self);
+            float effectiveSpeed = speed;
             if (tune)
             {
                 try
                 {
+                    // The context always records the original speed for the health/death log and
+                    // the fall-impact buffer; only the speed handed to vanilla may be clamped.
                     WeaponSystem.BeginFallImpactContext(self, speed, direction, firstContact);
                 }
                 catch (Exception ex)
                 {
                     RWProtoPlugin.LogErrorOnce("health-fall-begin", ex);
                 }
+                try
+                {
+                    // release: raise the non-lethal TerrainImpact stun threshold by the active
+                    // movement/jump modifiers (sprint multiplier while sprinting). Self-inflicted
+                    // wall/ceiling/landing impacts are clamped to the vanilla stun threshold, while
+                    // genuine high falls above the raised threshold and lethal falls (>60/80)
+                    // still reach vanilla unchanged.
+                    RWConfig config = RWConfig.Current;
+                    MovementConfig movement = config != null ? config.Movement : null;
+                    if (movement != null && movement.Enabled && firstContact)
+                    {
+                        bool gourmand = self.isGourmand;
+                        bool sprinting = movement.SprintEnabled
+                            && config.Controls != null && config.Controls.Sprint.AnyHeld();
+                        float raised = MobilityRules.StunThreshold(gourmand, direction,
+                            movement.MoveSpeedMultiplier, movement.JumpVelocityMultiplier,
+                            movement.SprintSpeedMultiplier, sprinting);
+                        effectiveSpeed = MobilityRules.ResolveImpactSpeed(speed, raised,
+                            MobilityRules.BaseStun(gourmand), MobilityRules.LethalSpeed(gourmand));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    RWProtoPlugin.LogErrorOnce("terrain-impact-threshold", ex);
+                }
             }
             try
             {
-                orig(self, chunk, direction, speed, firstContact);
+                orig(self, chunk, direction, effectiveSpeed, firstContact);
             }
             finally
             {

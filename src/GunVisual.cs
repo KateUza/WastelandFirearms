@@ -242,6 +242,9 @@ namespace AIGame2.RWProto
         private static bool _usingFallback;
         private static string _currentWeaponId;
         private static string _visualSignature;
+        // release: atlas element used by the body sprite. Region warps can unload atlases, so
+        // EnsureAssets verifies this element still exists before trusting the cached root.
+        private static string _bodyElement;
         private static RoomCamera _camera;
         private static Room _room;
         private static Vector2 _lastDirection = Vector2.right;
@@ -394,10 +397,14 @@ namespace AIGame2.RWProto
                 DetachAndHide();
                 return;
             }
-            if (cfg.HideInTunnels
-                && (player.bodyMode == Player.BodyModeIndex.CorridorClimb
-                    || player.bodyMode == Player.BodyModeIndex.ClimbIntoShortCut
-                    || player.enteringShortCut.HasValue))
+            // release: zero-G narrowSpace tiles (OE_TREETOP canopy branches) are reported as
+            // Player.BodyModeIndex.CorridorClimb by Player.cs:8809-8813. Only hide in real
+            // pipes/shortcuts, otherwise the gun vanishes across the whole treetop room.
+            if (GunVisualRules.ShouldHideInTunnel(cfg.HideInTunnels,
+                player.enteringShortCut.HasValue,
+                player.bodyMode == Player.BodyModeIndex.ClimbIntoShortCut,
+                player.bodyMode == Player.BodyModeIndex.CorridorClimb,
+                player.EffectiveRoomGravity))
             {
                 DetachAndHide();
                 return;
@@ -418,7 +425,12 @@ namespace AIGame2.RWProto
             FContainer layer = null;
             try
             {
-                layer = camera.ReturnFContainer("Foreground");
+                // release: AboveCloudsView / RoofTopView / PinkSky elements render in the
+                // RoomCamera "Water" layer (index 9), which is ABOVE "Foreground" (5). In such
+                // rooms the gun must be attached to "GrabShaders" (10) or the cloud/sky plates
+                // cover it completely (OE_TREETOP). Otherwise keep the normal Foreground layer.
+                layer = camera.ReturnFContainer(
+                    GunVisualRules.ResolveLayer(HasSkyBackgroundScene(camera.room)));
             }
             catch (Exception ex)
             {
@@ -496,6 +508,29 @@ namespace AIGame2.RWProto
                 _flashCore.alpha = cfg.MuzzleFlashCoreColor.a;
                 _flashCore.isVisible = _flashTimer > 0f && cfg.MuzzleFlashCoreWorldPx > 0f;
             }
+        }
+
+        /// <summary>
+        /// release: true when this room mounts a BackgroundScene that draws its elements into
+        /// the "Water" container above Foreground: AboveCloudsView, RoofTopView and the PinkSky
+        /// alias (all of which construct AboveCloudsView / RoofTopView elements in the room).
+        /// </summary>
+        private static bool HasSkyBackgroundScene(Room room)
+        {
+            if (room == null || room.roomSettings == null || room.roomSettings.effects == null) return false;
+            for (int i = 0; i < room.roomSettings.effects.Count; i++)
+            {
+                RoomSettings.RoomEffect effect = room.roomSettings.effects[i];
+                if (effect == null) continue;
+                RoomSettings.RoomEffect.Type type = effect.type;
+                if (type == RoomSettings.RoomEffect.Type.AboveCloudsView
+                    || type == RoomSettings.RoomEffect.Type.RoofTopView
+                    || type == RoomSettings.RoomEffect.Type.PinkSky)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static float UpdateMechanism(Player player, WeaponDef weapon, float dt)
@@ -582,7 +617,17 @@ namespace AIGame2.RWProto
             string signature = VisualSignature(weapon);
             if (_initialized && _root != null && string.Equals(_visualSignature, signature, StringComparison.Ordinal))
             {
-                return true;
+                // release: a region warp / room transition may unload the lazy atlas. The old
+                // cache check trusted _initialized forever, leaving invisible sprites after the
+                // texture was gone. Verify the body element still exists, else rebuild.
+                bool elementPresent = string.IsNullOrEmpty(_bodyElement)
+                    || (Futile.atlasManager != null
+                        && Futile.atlasManager.DoesContainElementWithName(_bodyElement));
+                if (GunVisualRules.AtlasStillReady(true, true, true, elementPresent))
+                {
+                    return true;
+                }
+                DisposeRoot();
             }
             if (Futile.atlasManager == null) return false;
 
@@ -650,6 +695,7 @@ namespace AIGame2.RWProto
                 BuildRoot(cfg, weapon, bodyElement, partElement, bodyWidth, bodyHeight, pixelElement);
                 _currentWeaponId = weapon.Id;
                 _visualSignature = signature;
+                _bodyElement = bodyUsed ? bodyElement : pixelElement;
                 _usingFallback = !usedAtlas;
                 _initialized = true;
                 _lastReloadCompletions = -1;
@@ -685,6 +731,7 @@ namespace AIGame2.RWProto
                     BuildFallbackRoot(cfg, weapon, pixelElement);
                     _currentWeaponId = weapon.Id;
                     _visualSignature = signature;
+                    _bodyElement = pixelElement;
                     _usingFallback = true;
                     _initialized = true;
                     _lastReloadCompletions = -1;
@@ -1011,6 +1058,7 @@ namespace AIGame2.RWProto
             _flashCore = null;
             _initialized = false;
             _visualSignature = null;
+            _bodyElement = null;
             _mech.Reset();
             _lastReloadCompletions = -1;
         }

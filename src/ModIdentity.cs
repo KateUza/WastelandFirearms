@@ -8,7 +8,7 @@ namespace AIGame2.RWProto
         internal const string PluginGuid = "com.wasteland.firearms";
         internal const string PeerPluginGuid = "aigame2.rwproto";
         internal const string PluginName = "Wasteland Firearms";
-        internal const string PluginVersion = "1.0.0";
+        internal const string PluginVersion = "1.0.1";
         internal const string BackupFolderName = "WastelandFirearms";
         internal const string AssemblyName = "WastelandFirearms";
         internal const string Track = "public";

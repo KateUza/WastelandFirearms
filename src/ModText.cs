@@ -304,7 +304,7 @@ namespace AIGame2.RWProto
         // ------------------------------------------------------------------ legacy toast compatibility
 
         /// <summary>
-        /// LootDrops.cs and CorpseCarving.cs are outside the release edit whitelist but still emit
+        /// LootDrops.cs and CorpseCarving.cs are outside this file's scope but still emit
         /// a few fixed user-visible toasts (+N MEDKIT, +N PISTOL/SHOTGUN/RIFLE, CARVED +N FOOD).
         /// Translate those exact legacy shapes centrally at display time without touching those
         /// two files. Any already-localized or custom text is returned unchanged.
@@ -396,6 +396,9 @@ namespace AIGame2.RWProto
             add("remix.desc.swim_max_speed", "Movement: zero-G swimming speed cap.", "移动：零重力游泳速度上限。");
             add("remix.label.swim_accel", "Zero-G Swim Acceleration", "零重力游泳加速度");
             add("remix.desc.swim_accel", "Movement: zero-G swimming acceleration.", "移动：零重力游泳加速度。");
+            // release: Movement tab toggle for the vanilla crouch charge jump.
+            add("remix.label.disable_crouch_charge_jump", "Disable Crouch Charge Jump", "禁用趴地蓄力跳");
+            add("remix.desc.disable_crouch_charge_jump", "Movement: disable the crouch charge jump to prevent accidental super-jumps; the SU_A43 opening air wall is lifted automatically while movement is enabled. Untick to restore the vanilla crouch charge jump.", "移动：禁用趴地蓄力跳以防误触；模组移动功能启用时已自动解除 SU_A43 开局的空气墙。取消勾选可恢复原版趴地蓄力跳。");
 
             add("remix.label.weapons_enabled", "Weapons Enabled", "启用武器");
             add("remix.desc.weapons_enabled", "Combat: master weapon switch.", "战斗：武器总开关。");
@@ -477,6 +480,10 @@ namespace AIGame2.RWProto
             add("remix.label.kb_inventory_alt", "Inventory Alt", "背包副键");
             add("remix.desc.kb_inventory_alt", "Controls: inventory (alternate).", "按键：背包（副键）。");
             add("remix.label.kb_debug", "Debug Panel", "调试面板");
+            // release: RemixOptions binds the F7 key as "kb_debug_toggle", so the Controls tab
+            // looked up remix.label.kb_debug_toggle and fell back to the English literal.
+            add("remix.label.kb_debug_toggle", "Debug Panel", "调试面板");
+            add("remix.desc.kb_debug_toggle", "Debug: debug spawner panel toggle.", "调试：调试面板开关。");
             add("remix.desc.kb_debug", "Debug: debug spawner panel toggle.", "调试：开关调试刷物面板。");
 
             // ---- Controls tab static text

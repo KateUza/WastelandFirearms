@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md)
 
-**版本 1.0.0** · 适用于 **Rain World v1.11.8（Remix）**
+**版本 1.0.1** · 适用于 **Rain World v1.11.8（Remix）** · [更新日志](CHANGELOG.md)
 
 荒原军械是《雨世界》的武器与生存玩法模组。它把三把原创像素热武器交到你手里，强化疾跑、
 瞄准与移动手感，加入三格血量缓冲和对废土主要危害的反制，并让高空云海成为可以熬过长夜、
@@ -77,10 +77,10 @@ Controls 页顶部的 **Standard Keyboard** 与 **G502 + Standard** 可按需填
 
 > **公开的 GitHub 仓库仅提供源码**，不包含编译好的 `.dll`。普通玩家请直接从
 > [GitHub Releases 页面](https://github.com/KateUza/WastelandFirearms/releases) 下载
-> `WastelandFirearms_v1.0.0_Release.zip`（内含已编译的 `WastelandFirearms.dll`）。
+> `WastelandFirearms_v1.0.1.zip`（内含已编译的 `WastelandFirearms.dll`）。
 
 1. 从 [GitHub Releases 页面](https://github.com/KateUza/WastelandFirearms/releases) 下载
-   `WastelandFirearms_v1.0.0_Release.zip`。
+   `WastelandFirearms_v1.0.1.zip`。
 2. 解压。压缩包内只有一个顶层文件夹 `wasteland_firearms\`。
 3. 将它复制到：
 
@@ -142,8 +142,9 @@ $env:RAINWORLD_DIR = "C:\Program Files (x86)\Steam\steamapps\common\Rain World"
 dotnet build src\WastelandFirearms.csproj -c Release
 ```
 
-首次构建会还原 NuGet 包。DLL 输出在 `src\bin\Release\WastelandFirearms.dll`。如需自行组装安装包，
-请新建 `mod\plugins\` 并把 DLL 复制为 `mod\plugins\WastelandFirearms.dll`；`mod\` 其余模板文件已就绪。
+首次构建会还原 NuGet 包。编译出的 `WastelandFirearms.dll` 位于项目的 Release 输出目录。
+如需自行组装安装包，请新建 `mod\plugins\` 并把 DLL 复制为 `mod\plugins\WastelandFirearms.dll`；
+`mod\` 其余模板文件已就绪。
 未放入 DLL 前该模板不能直接加载到 Remix。普通游玩请使用 Release ZIP。
 
 ## 致谢与许可

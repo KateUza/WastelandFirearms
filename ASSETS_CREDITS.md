@@ -1,6 +1,6 @@
 # Asset Credits / 资产版权与来源清单
 
-- Mod / 模组版本：**Wasteland Firearms 1.0.0**
+- Mod / 模组版本：**Wasteland Firearms 1.0.1**
 - Scope / 范围：9 weapon sound effects (WAV) + 9 weapon pixel sprites (PNG).
 - This file is the single attribution list for the shipped assets. It is copied next to `modinfo.json` in both installers and is safe to reuse in the open-source repository / Steam Workshop description.
 - 本文件是随附资产的统一版权清单；两个安装包都会把它复制到 `modinfo.json` 旁，可直接用于开源仓库与创意工坊说明。

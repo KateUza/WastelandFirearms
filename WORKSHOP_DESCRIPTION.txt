@@ -1,5 +1,5 @@
 [h1]Wasteland Firearms[/h1]
-[b]Version 1.0.0 · Rain World v1.11.8 (Remix)[/b]
+[b]Version 1.0.1 · Rain World v1.11.8 (Remix)[/b]
 
 Turn the wasteland into a high-altitude survival sandbox. Wasteland Firearms adds three original pixel firearms with mechanical slide, pump and bolt motion, 360-degree mouse aiming, real sprinting, a three-pip health buffer with hazard counterplay, melee and corpse carving, a cloud-sea sunrise that resets the rain cycle, a six-tab Remix configuration interface and automatic English / Simplified Chinese text.
 
@@ -43,7 +43,7 @@ Code and documentation: MIT License. Nine CC0 1.0 sound effects from Freesound a
 [b]Source and releases:[/b] [url=https://github.com/KateUza/WastelandFirearms]https://github.com/KateUza/WastelandFirearms[/url]
 
 [h1]荒原军械（Wasteland Firearms）[/h1]
-[b]版本 1.0.0 · 适用于 Rain World v1.11.8（Remix）[/b]
+[b]版本 1.0.1 · 适用于 Rain World v1.11.8（Remix）[/b]
 
 把废土变成高空生存沙盒。荒原军械加入三把带套筒/护木/枪机微动的原创像素热武器、360° 鼠标瞄准、真正的疾跑、三格血量缓冲与危害反制、近战与割肉、可重置雨循环的云海日出、六页 Remix 配置界面，以及自动切换的中英双语文本。
 

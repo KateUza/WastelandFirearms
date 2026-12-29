@@ -46,6 +46,11 @@ namespace AIGame2.RWProto
         internal float KingTuskWardUntil;
         // release: rate-limit timestamp for [antiHazard] event=king_tusk_release logs.
         internal float KingTuskLogTime = -999f;
+        // release: per-player Vulture re-grab ward armed by the lethal buffer and by healing
+        // while held. While now < VultureWardUntil any Vulture grasp on the player is released
+        // and the vulture is stunned again (the Miros Vulture bite loop otherwise refreshes the
+        // player's stun forever).
+        internal float VultureWardUntil;
     }
 
     internal static class PlayerCombat
@@ -124,6 +129,24 @@ namespace AIGame2.RWProto
         {
             PlayerCombatRuntime state;
             return TryGet(player, out state) && state != null && Time.unscaledTime < state.KingTuskWardUntil;
+        }
+
+        /// <summary>
+        /// release: arm the per-player Vulture re-grab ward. The ward lives in the per-Player
+        /// runtime (ConditionalWeakTable), never in a global static field.
+        /// </summary>
+        internal static void ArmVultureWard(Player player, float seconds)
+        {
+            PlayerCombatRuntime state = GetOrCreate(player);
+            if (state == null) return;
+            float until = Time.unscaledTime + Mathf.Max(0f, seconds);
+            if (until > state.VultureWardUntil) state.VultureWardUntil = until;
+        }
+
+        internal static bool IsVultureWarded(Player player)
+        {
+            PlayerCombatRuntime state;
+            return TryGet(player, out state) && state != null && Time.unscaledTime < state.VultureWardUntil;
         }
 
         internal static void SetLastAttacker(Player player, Creature creature)

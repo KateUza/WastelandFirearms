@@ -2068,7 +2068,7 @@ namespace AIGame2.RWProto
                 }
             }
             RestoreNativeLight();
-            // Sunrise completion always clears the night wait (ticket: only death/new cycle/game
+            // Sunrise completion always clears the night wait (design note: only death/new cycle/game
             // exit/daylight restore/completion clear it; completion is this point).
             ResetCount();
 

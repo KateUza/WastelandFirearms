@@ -203,6 +203,38 @@ namespace AIGame2.RWProto
             }
         }
 
+        // ------------------------------------------------------------------ SU_A43 air wall
+
+        /// <summary>
+        /// release: lift the SU_A43 "super jump only" tutorial air wall. The decompiled
+        /// RoomSpecificScript.SU_A43SuperJumpOnly.Update (RoomSpecificScript.cs:342-397) only
+        /// raises allowPassage to 40 when player.superLaunchJump &gt;= 20, and otherwise pushes
+        /// both body chunks back to the left. While disableCrouchChargeJump clears the charge
+        /// every tick the threshold is never reached, so the opening room becomes a soft lock.
+        /// Setting allowPassage BEFORE orig keeps the passage open for the whole tick; the
+        /// vanilla Update then still runs its own passage-destroy / once-per-room cleanup.
+        /// </summary>
+        private static void SuperJumpWallUpdate(
+            On.RoomSpecificScript.SU_A43SuperJumpOnly.orig_Update orig,
+            RoomSpecificScript.SU_A43SuperJumpOnly self, bool eu)
+        {
+            if (self == null) return;
+            try
+            {
+                RWConfig config = RWConfig.Current;
+                bool movementEnabled = config != null
+                    && config.Movement != null
+                    && config.Movement.Enabled;
+                self.allowPassage = SuperJumpWallRules.ResolveAllowPassage(
+                    movementEnabled, self.allowPassage);
+            }
+            catch (Exception ex)
+            {
+                RWProtoPlugin.LogErrorOnce("superjump-wall", ex);
+            }
+            orig(self, eu);
+        }
+
         // ------------------------------------------------------------------ movement
 
         /// <summary>
@@ -317,11 +349,12 @@ namespace AIGame2.RWProto
 
         private static float GroundRunSpeed(Player self, MovementConfig cfg, bool sprinting)
         {
-            return cfg.BaseRunSpeed
-                * self.slugcatStats.runspeedFac
-                * Mathf.Lerp(1f, 1.5f, self.Adrenaline)
-                * cfg.MoveSpeedMultiplier
-                * (sprinting ? cfg.SprintSpeedMultiplier : 1f);
+            // release: high-mobility characters (Rivulet runspeedFac 1.75) get the same multiplier
+            // chain but a soft compression above 2.5x base run speed, so sprinting/jumping cannot
+            // stack past the terrain-impact physical thresholds.
+            return MobilityRules.ResolveGroundSpeed(cfg.BaseRunSpeed, self.slugcatStats.runspeedFac,
+                Mathf.Lerp(1f, 1.5f, self.Adrenaline), cfg.MoveSpeedMultiplier,
+                cfg.SprintSpeedMultiplier, sprinting);
         }
 
         private static void ApplySprintVelocity(Player self, int direction, float targetSpeed)
@@ -401,10 +434,11 @@ namespace AIGame2.RWProto
 
             float[] dynamicRunSpeed = DynamicRunSpeedField.GetValue(self) as float[];
             if (dynamicRunSpeed == null || dynamicRunSpeed.Length < 2) return;
-            float sprintCap = cfg.BaseRunSpeed
-                * self.slugcatStats.runspeedFac
-                * cfg.MoveSpeedMultiplier
-                * cfg.SprintSpeedMultiplier;
+            // release: use the same soft-capped target as GroundRunSpeed. Vanilla MovementUpdate
+            // multiplies dynamicRunSpeed by Lerp(1, 1.5, Adrenaline) after UpdateBodyMode, so the
+            // written value is divided by that factor here to keep the post-multiply cap exact.
+            float adrenalineFactor = Mathf.Max(0.01f, Mathf.Lerp(1f, 1.5f, self.Adrenaline));
+            float sprintCap = GroundRunSpeed(self, cfg, true) / adrenalineFactor;
             for (int i = 0; i < 2; i++)
             {
                 if (dynamicRunSpeed[i] > 0f && dynamicRunSpeed[i] < sprintCap)
@@ -456,7 +490,7 @@ namespace AIGame2.RWProto
             if (!grounded) return;
 
             // Normal run target keeps the release baseline (1.35x vanilla at defaults). Sprint is
-            // a separate 1.5x on top of that base, i.e. the 1.45-1.55x gap this ticket asks for.
+            // a separate 1.5x on top of that base, i.e. the 1.45-1.55x gap this release targets.
             float targetSpeed = GroundRunSpeed(self, cfg, false);
             float accelerationMultiplier = cfg.AccelerationMultiplier;
             float vanillaStep = cfg.BaseGroundAcceleration * cfg.GroundFriction;
@@ -792,12 +826,23 @@ namespace AIGame2.RWProto
                 }
 
                 // Only the jump delta (vanilla impulse + converted hold bonus) is scaled. The
-                // velocity that existed before this jump is added back untouched (no y0*mult),
-                // and no vertical velocity clamp is applied here or in vanilla Player.Update.
+                // velocity that existed before this jump is added back untouched (no y0*mult).
+                // release: high-mobility characters additionally cap the resulting upward speed
+                // at 5x base run speed, so repeated slide/wall jumps cannot stack past 21 px/tick.
                 float d0 = Mathf.Max(0f, c0.vel.y - y0);
                 float d1 = Mathf.Max(0f, c1.vel.y - y1);
-                if (d0 > 0f || instantHoldBoost > 0f) c0.vel.y = y0 + (d0 + instantHoldBoost) * mult;
-                if (d1 > 0f || instantHoldBoost > 0f) c1.vel.y = y1 + (d1 + instantHoldBoost) * mult;
+                if (d0 > 0f || instantHoldBoost > 0f)
+                {
+                    c0.vel.y = MobilityRules.CapJumpSpeed(
+                        y0 + (d0 + instantHoldBoost) * mult, y0, cfg.BaseRunSpeed,
+                        self.slugcatStats.runspeedFac);
+                }
+                if (d1 > 0f || instantHoldBoost > 0f)
+                {
+                    c1.vel.y = MobilityRules.CapJumpSpeed(
+                        y1 + (d1 + instantHoldBoost) * mult, y1, cfg.BaseRunSpeed,
+                        self.slugcatStats.runspeedFac);
+                }
 
                 if (sprintJump && cfg.SprintJumpHorizBoost > 0f)
                 {

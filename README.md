@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md)
 
-**Version 1.0.0** · for **Rain World v1.11.8 (Remix)**
+**Version 1.0.1** · for **Rain World v1.11.8 (Remix)** · [Changelog](CHANGELOG.md)
 
 Wasteland Firearms is a weapon and survival overhaul for Rain World. It puts three original
 pixel firearms in your hands, tightens movement and aiming, adds a three-pip health buffer with
@@ -89,10 +89,10 @@ A standard Rain World modding setup is required: **Rain World v1.11.8** with **B
 
 > **The GitHub repository is source-only.** It does not contain compiled `.dll` files. For a
 > ready-to-install package (including the compiled `WastelandFirearms.dll`), download
-> `WastelandFirearms_v1.0.0_Release.zip` from the
+> `WastelandFirearms_v1.0.1.zip` from the
 > [GitHub Releases page](https://github.com/KateUza/WastelandFirearms/releases).
 
-1. Download `WastelandFirearms_v1.0.0_Release.zip` from the
+1. Download `WastelandFirearms_v1.0.1.zip` from the
    [GitHub Releases page](https://github.com/KateUza/WastelandFirearms/releases).
 2. Extract the archive. It contains a single top-level `wasteland_firearms\` folder.
 3. Copy that folder into:
@@ -156,7 +156,8 @@ $env:RAINWORLD_DIR = "C:\Program Files (x86)\Steam\steamapps\common\Rain World"
 dotnet build src\WastelandFirearms.csproj -c Release
 ```
 
-The first build restores NuGet packages. The DLL lands in `src\bin\Release\WastelandFirearms.dll`.
+The first build restores NuGet packages. The compiled `WastelandFirearms.dll` is written to the
+project's Release output folder.
 To assemble your own package, create `mod\plugins\` and copy the DLL to
 `mod\plugins\WastelandFirearms.dll`; the rest of the `mod\` template is already in place. The
 template is not loadable until that DLL is added. For normal play, use the Release ZIP.

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace AIGame2.RWProto
 {
     /// <summary>
-    /// Rain World gameplay hooks (partial): shared state, the 23 On.* hook registrations and
+    /// Rain World gameplay hooks (partial): shared state, the 24 On.* hook registrations and
     /// their uninstall path, plus generic camera/reflection/ray/cleanup/log helpers. Domain
     /// behaviour lives in the sibling GameHooks.*.cs partial files.
     /// </summary>
@@ -130,6 +130,12 @@ namespace AIGame2.RWProto
 
         private static readonly Dictionary<object, float> WormGrassSuppressUntil = new Dictionary<object, float>();
 
+        // release: time the current suppression (hit) started. The retract animation height is
+        // derived from (now - start) / retractSeconds instead of a per-tick accumulator, so a
+        // cosmetic worm that vanilla Worm.Reset() snaps upright on camera re-entry does not
+        // replay the 0.35s retract animation when the hit is already older than that.
+        private static readonly Dictionary<object, float> WormGrassSuppressStart = new Dictionary<object, float>();
+
         // release: per-worm retract/restore animation. The vanilla Worm.Update overwrites pos
         // and segment positions every tick (WormGrass.cs:120-195), so the animation is driven
         // from the worm's own On.WormGrass.Worm.Update pre/post hook: the pre hook snapshots the
@@ -206,6 +212,23 @@ namespace AIGame2.RWProto
             orig(self);
         };
 
+        // release: vanilla Worm.Reset rebuilds the body upright when a worm returns to view.
+        // The post hook snaps an already-retracted suppressed worm back to the flattened shape,
+        // so the first frame after the camera switch cannot flash upright before Worm.Update runs.
+        private static readonly On.WormGrass.Worm.hook_Reset WormGrassWormResetHook =
+            (orig, self, patch, newBasePos, iFac, reachHeight, lengthFac) =>
+        {
+            orig(self, patch, newBasePos, iFac, reachHeight, lengthFac);
+            try
+            {
+                SnapWormGrassReset(self);
+            }
+            catch (Exception ex)
+            {
+                RWProtoPlugin.LogErrorOnce("wormgrass-reset", ex);
+            }
+        };
+
         private static readonly On.WormGrass.Worm.hook_Update WormGrassWormUpdateHook = (orig, self, eu) =>
         {
             bool suppressed = false;
@@ -261,8 +284,11 @@ namespace AIGame2.RWProto
             On.WormGrass.Update += WormGrassUpdateHook;
             On.WormGrass.WormGrassPatch.Update += WormGrassPatchUpdateHook;
             On.WormGrass.Worm.Update += WormGrassWormUpdateHook;
+            On.WormGrass.Worm.Reset += WormGrassWormResetHook;
             On.Centipede.Shock += CentipedeShock;
             On.Room.Update += RoomUpdate;
+            // release: keep the SU_A43 tutorial air wall open while the mod's movement is enabled.
+            On.RoomSpecificScript.SU_A43SuperJumpOnly.Update += SuperJumpWallUpdate;
             _installed = true;
             HighAltitudeSunrise.Install();
             // release: scavenger headshot rendering hook (On.ScavengerGraphics.DrawSprites).
@@ -271,7 +297,7 @@ namespace AIGame2.RWProto
             ThreatPulseFilter.Install();
             if (RWProtoPlugin.Log != null)
             {
-                RWProtoPlugin.Log.LogInfo("[hooks] installed: Player.Update, Player.UpdateBodyMode, Player.Jump, Player.Die, Player.PyroDeath, Player.TerrainImpact, Creature.Violence, Creature.Die, Creature.Update, LizardAI.Update, Weapon.Thrown, RWInput.PlayerInput, RWInput.CheckPauseButton, DaddyCorruption.Update, DaddyCorruption.LittleLeg.Update, TentaclePlant.Update, TentaclePlant.Collide, WormGrass.Update, WormGrass.WormGrassPatch.Update, WormGrass.Worm.Update, Centipede.Shock, Room.Update, HighAltitudeSunrise (incl. RainWorldGame.ShutDownProcess), ScavengerGraphics.DrawSprites, MoreSlugcats.ThreatPulser.Update/Draw; F8/F7 handled by plugin Update");
+                RWProtoPlugin.Log.LogInfo("[hooks] installed: Player.Update, Player.UpdateBodyMode, Player.Jump, Player.Die, Player.PyroDeath, Player.TerrainImpact, Creature.Violence, Creature.Die, Creature.Update, LizardAI.Update, Weapon.Thrown, RWInput.PlayerInput, RWInput.CheckPauseButton, DaddyCorruption.Update, DaddyCorruption.LittleLeg.Update, TentaclePlant.Update, TentaclePlant.Collide, WormGrass.Update, WormGrass.WormGrassPatch.Update, WormGrass.Worm.Update, WormGrass.Worm.Reset, Centipede.Shock, Room.Update, RoomSpecificScript.SU_A43SuperJumpOnly.Update, HighAltitudeSunrise (incl. RainWorldGame.ShutDownProcess), ScavengerGraphics.DrawSprites, MoreSlugcats.ThreatPulser.Update/Draw; F8/F7 handled by plugin Update");
             }
         }
 
@@ -299,8 +325,10 @@ namespace AIGame2.RWProto
             On.WormGrass.Update -= WormGrassUpdateHook;
             On.WormGrass.WormGrassPatch.Update -= WormGrassPatchUpdateHook;
             On.WormGrass.Worm.Update -= WormGrassWormUpdateHook;
+            On.WormGrass.Worm.Reset -= WormGrassWormResetHook;
             On.Centipede.Shock -= CentipedeShock;
             On.Room.Update -= RoomUpdate;
+            On.RoomSpecificScript.SU_A43SuperJumpOnly.Update -= SuperJumpWallUpdate;
             CounterWardUntil.Clear();
             SprintFrameCounter.Clear();
             SprintLogTime.Clear();
@@ -310,6 +338,7 @@ namespace AIGame2.RWProto
             AntiHazardLogTime.Clear();
             CorruptionSuppressStates.Clear();
             WormGrassSuppressUntil.Clear();
+            WormGrassSuppressStart.Clear();
             WormGrassWormAnimations.Clear();
             TentaclePlantSuppressions.Clear();
             _hazardNextPruneTime = 0f;

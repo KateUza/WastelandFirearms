@@ -477,11 +477,28 @@ namespace AIGame2.RWProto
                     WeaponAudio.PlayReloadInsert(def, self.room, self.mainBodyChunk.pos);
                 }
             }
-            if (self.dead || !self.Consious)
+            if (self.dead)
             {
                 arsenal.FirePressLatched = false;
                 arsenal.ReloadPressLatched = false;
                 arsenal.HealPressLatched = false;
+                arsenal.StrugglePressLatched = false;
+                PlayerCombatRuntime combatState = PlayerCombat.GetOrCreate(self);
+                if (combatState != null) combatState.MeleePressLatched = false;
+                return;
+            }
+            // release: a medkit press must never be swallowed by being grabbed or stunned.
+            // Handle it before the !Consious gate: TryHeal breaks every grasp, grants the
+            // short invulnerability window and pushes the player away when held/stunned.
+            if (arsenal.HealPressLatched)
+            {
+                arsenal.HealPressLatched = false;
+                if (config.Health.Enabled) TryHeal(self, arsenal, config.Health);
+            }
+            if (!self.Consious)
+            {
+                arsenal.FirePressLatched = false;
+                arsenal.ReloadPressLatched = false;
                 arsenal.StrugglePressLatched = false;
                 PlayerCombatRuntime combatState = PlayerCombat.GetOrCreate(self);
                 if (combatState != null) combatState.MeleePressLatched = false;
@@ -492,11 +509,6 @@ namespace AIGame2.RWProto
             {
                 arsenal.ReloadPressLatched = false;
                 TryStartReload(self, arsenal, state, def);
-            }
-            if (arsenal.HealPressLatched)
-            {
-                arsenal.HealPressLatched = false;
-                if (config.Health.Enabled) TryHeal(self, arsenal, config.Health);
             }
             if (!DebugSpawner.PanelOpen && !IsHeldByHazard(self, config.AntiHazard))
             {
@@ -646,19 +658,60 @@ namespace AIGame2.RWProto
 
         private static void TryHeal(Player self, PlayerArsenal arsenal, HealthConfig cfg)
         {
-            if (arsenal.Health >= cfg.MaxHealth - 0.001f)
+            if (self == null || arsenal == null || cfg == null) return;
+            bool needsHeal = arsenal.Health < cfg.MaxHealth - 0.001f;
+            if (!needsHeal)
             {
                 HudPanel.Toast(ModText.ForOnGui("toast.health_full"), RWConfig.Current.Hud.TextColor, 0.8f);
                 return;
             }
-            if (arsenal.Medkits <= 0)
+            if (!HealEscapeRules.CanUseMedkit(self.dead, cfg.Enabled, arsenal.Medkits > 0, needsHeal))
             {
                 HudPanel.Toast(ModText.ForOnGui("toast.no_medkit"), RWConfig.Current.Hud.WarningColor, 1.0f);
                 return;
             }
             arsenal.Medkits--;
             arsenal.Health = cfg.MaxHealth;
-            LogHealth("heal", self, arsenal, cfg, "medkit", " medkitsLeft=" + arsenal.Medkits);
+            int released = 0;
+            bool brokeFree = false;
+            try
+            {
+                PlayerCombatRuntime combat = PlayerCombat.GetOrCreate(self);
+                bool grabbed = self.grabbedBy != null && self.grabbedBy.Count > 0;
+                bool stunned = !self.Consious;
+                // release: while held/stunned the same medkit press also forces every grasp
+                // loose, grants the short invulnerability window and pushes the player away.
+                brokeFree = HealEscapeRules.ShouldBreakFree(grabbed, stunned);
+                if (brokeFree)
+                {
+                    bool vulture = IsVultureCreature(PrimaryGrabber(self))
+                        || IsRecentVultureAttacker(self, arsenal, combat, cfg);
+                    float now = Time.unscaledTime;
+                    float invulnSeconds = Mathf.Max(0f, cfg.InvulnerableSeconds);
+                    int stunTicks = VultureBufferRules.StunTicks(vulture, cfg.GrabberStunTicks,
+                        cfg.VultureBufferStunTicks);
+                    ApplyInterruptPush(self, arsenal, cfg, vulture);
+                    released = ReleaseAllGrabbers(self, stunTicks);
+                    GameHooks.ReleaseKingTuskImpales(self, stunTicks, invulnSeconds, "heal");
+                    if (vulture && combat != null)
+                    {
+                        StunLastAttacker(self, combat, stunTicks);
+                        PlayerCombat.ArmVultureWard(self,
+                            Mathf.Max(invulnSeconds, stunTicks / 40f));
+                    }
+                    PlayerCombat.ArmShockWard(self, invulnSeconds);
+                    PlayerCombat.ArmBiteWard(self, invulnSeconds);
+                    arsenal.InvulnerableUntil = Mathf.Max(arsenal.InvulnerableUntil, now + invulnSeconds);
+                    ClearDangerGrasp(self);
+                }
+            }
+            catch (Exception ex)
+            {
+                RWProtoPlugin.LogErrorOnce("heal-break-free", ex);
+            }
+            LogHealth("heal", self, arsenal, cfg, "medkit",
+                " medkitsLeft=" + arsenal.Medkits + " released=" + released
+                + (brokeFree ? " breakFree=true" : ""));
             WeaponAudio.PlayHeal(self.room, self.mainBodyChunk.pos);
             HudPanel.Toast(ModText.ForOnGuiFormat("toast.healed",
                 Mathf.RoundToInt(arsenal.Health), Mathf.RoundToInt(cfg.MaxHealth)),
@@ -1371,12 +1424,27 @@ namespace AIGame2.RWProto
             int released = 0;
             if (absorbed)
             {
+                PlayerCombatRuntime combat = PlayerCombat.GetOrCreate(self);
+                bool vulture = (source != null && IsVultureCreature(source.owner as Creature))
+                    || IsRecentVultureAttacker(self, arsenal, combat, cfg);
+                int grabStunTicks = VultureBufferRules.StunTicks(vulture, cfg.GrabberStunTicks,
+                    cfg.VultureBufferStunTicks);
                 // Push first: ApplyInterruptPush aims away from the current grabber, which is
                 // already gone after ReleaseAllGrabbers clears player.grabbedBy.
-                ApplyInterruptPush(self, arsenal, cfg);
-                if (cfg.ReleaseGraspsOnBuffer) released = ReleaseAllGrabbers(self, cfg.GrabberStunTicks);
-                // release: invulnerability absorption also frees a King Vulture tusk impale.
+                ApplyInterruptPush(self, arsenal, cfg, vulture);
+                // release: release grasps before stunning the attacker. Vulture.Stun (Miros)
+                // silently drops grasps itself, and during the window a vulture bite otherwise
+                // kept refreshing the player's stun without ever being interrupted.
+                if (cfg.ReleaseGraspsOnBuffer) released = ReleaseAllGrabbers(self, grabStunTicks);
                 float absorbRemaining = Mathf.Max(0f, arsenal.InvulnerableUntil - now);
+                if (vulture)
+                {
+                    StunLastAttacker(self, combat, grabStunTicks);
+                    PlayerCombat.ArmVultureWard(self,
+                        Mathf.Max(cfg.VultureBufferStunTicks / 40f, absorbRemaining));
+                }
+                ClearDangerGrasp(self);
+                // release: invulnerability absorption also frees a King Vulture tusk impale.
                 GameHooks.ReleaseKingTuskImpales(self, cfg.GrabberStunTicks,
                     Mathf.Max(cfg.InvulnerableSeconds, absorbRemaining), "invuln");
             }
@@ -1500,10 +1568,22 @@ namespace AIGame2.RWProto
             SpendPip(arsenal, cfg);
             arsenal.InvulnerableUntil = Mathf.Max(arsenal.InvulnerableUntil, now + invulnSeconds);
             string heldBy = DescribeGrabbers(self);
+            bool vulture = IsVultureCreature(PrimaryGrabber(self));
+            int grabStunTicks = VultureBufferRules.StunTicks(vulture, cfg.GrabberStunTicks,
+                cfg.VultureBufferStunTicks);
             // Push first while the grabber is still reachable, then break every grasp so the
-            // lizard cannot keep carrying the player into its den.
-            ApplyInterruptPush(self, arsenal, cfg);
-            int released = cfg.ReleaseGraspsOnBuffer ? ReleaseAllGrabbers(self, cfg.GrabberStunTicks) : 0;
+            // lizard cannot keep carrying the player into its den. release: release BEFORE the
+            // attacker stun, because Vulture.Stun (Miros) drops the grasps itself and would
+            // make the release log report 0.
+            ApplyInterruptPush(self, arsenal, cfg, vulture);
+            int released = cfg.ReleaseGraspsOnBuffer ? ReleaseAllGrabbers(self, grabStunTicks) : 0;
+            if (vulture)
+            {
+                PlayerCombatRuntime vultureCombat = PlayerCombat.GetOrCreate(self);
+                StunLastAttacker(self, vultureCombat, grabStunTicks);
+                PlayerCombat.ArmVultureWard(self, Mathf.Max(invulnSeconds, grabStunTicks / 40f));
+            }
+            ClearDangerGrasp(self);
             // release: a King Vulture tusk impale is not a Creature.Grasp; detach it as part of
             // the same buffered death so a dead/stunned vulture cannot keep the player pinned.
             GameHooks.ReleaseKingTuskImpales(self, cfg.GrabberStunTicks, invulnSeconds, "lethal_buffer");
@@ -1750,8 +1830,27 @@ namespace AIGame2.RWProto
             // release: inside the invulnerability window do not let a tusk keep the player pinned.
             // Release both Creature.Grasp hazards and any King Vulture impale, stun the vulture,
             // and keep the tusk ward at least through health.invulnerableSeconds.
-            ReleaseAllGrabbers(self, cfg.GrabberStunTicks);
             float invulnRemaining = Mathf.Max(0f, arsenal.InvulnerableUntil - now);
+            PlayerCombatRuntime state = PlayerCombat.GetOrCreate(self);
+            bool vulture = IsVultureCreature(PrimaryGrabber(self))
+                || IsRecentVultureAttacker(self, arsenal, state, cfg);
+            int grabStunTicks = VultureBufferRules.StunTicks(vulture, cfg.GrabberStunTicks,
+                cfg.VultureBufferStunTicks);
+            if (vulture)
+            {
+                // A vulture bite during the window must not refresh the player's stun forever:
+                // release first, then stun the attacker for the vulture floor and re-arm the
+                // re-grab ward for the remainder of the window.
+                ApplyInterruptPush(self, arsenal, cfg, true);
+            }
+            ReleaseAllGrabbers(self, grabStunTicks);
+            if (vulture)
+            {
+                StunLastAttacker(self, state, grabStunTicks);
+                PlayerCombat.ArmVultureWard(self,
+                    Mathf.Max(cfg.VultureBufferStunTicks / 40f, invulnRemaining));
+            }
+            ClearDangerGrasp(self);
             GameHooks.ReleaseKingTuskImpales(self, cfg.GrabberStunTicks,
                 Mathf.Max(cfg.InvulnerableSeconds, invulnRemaining), "invuln");
             if (IsAbyssDeathPosition(self) && HasUsablePitReturnPoint(self))
@@ -1765,7 +1864,6 @@ namespace AIGame2.RWProto
                     RWProtoPlugin.LogErrorOnce("invuln-abyss-rescue", ex);
                 }
             }
-            PlayerCombatRuntime state = PlayerCombat.GetOrCreate(self);
             if (state != null && now - state.LastInvulnAbsorbLogTime >= 0.25f)
             {
                 state.LastInvulnAbsorbLogTime = now;
@@ -1819,9 +1917,20 @@ namespace AIGame2.RWProto
             PlayerCombat.ArmShockWard(self, cfg.InvulnerableSeconds);
             PlayerCombat.ArmBiteWard(self, cfg.InvulnerableSeconds);
             int stunTicks = Mathf.Max(0, cfg.UniversalLethalBufferStunTicks);
-            ApplyInterruptPush(self, arsenal, cfg);
-            int stunned = StunLastAttacker(self, combat, stunTicks);
+            bool vulture = IsVultureCreature(PrimaryGrabber(self))
+                || IsRecentVultureAttacker(self, arsenal, combat, cfg);
+            stunTicks = VultureBufferRules.StunTicks(vulture, stunTicks, cfg.VultureBufferStunTicks);
+            ApplyInterruptPush(self, arsenal, cfg, vulture);
+            // release: release every grasp before the attacker stun; a Miros Vulture's Stun
+            // override silently drops grasps and would make the log report released=0.
             int released = ReleaseAllGrabbers(self, stunTicks);
+            int stunned = StunLastAttacker(self, combat, stunTicks);
+            if (vulture)
+            {
+                PlayerCombat.ArmVultureWard(self,
+                    Mathf.Max(cfg.InvulnerableSeconds, stunTicks / 40f));
+            }
+            ClearDangerGrasp(self);
             // release: also detach King Vulture tusks on the Artificer pyro buffer.
             GameHooks.ReleaseKingTuskImpales(self, stunTicks, cfg.InvulnerableSeconds, "lethal_buffer");
             ClearSurvivalStates(self);
@@ -1845,7 +1954,7 @@ namespace AIGame2.RWProto
 
         /// <summary>
         /// release: normalize the death reason so the log distinguishes the four routes called out
-        /// by the ticket: pyro_death (Artificer overload / water overheat), centipede_shock,
+        /// by design: pyro_death (Artificer overload / water overheat), centipede_shock,
         /// drown (airInLungs/drown) and abyss_destroy (Creature.Update out-of-room Destroy path).
         /// </summary>
         internal static string ClassifyDeathReason(Player self, string current, bool fallImpact,
@@ -1965,10 +2074,27 @@ namespace AIGame2.RWProto
             PlayerCombat.ArmBiteWard(self, invulnSeconds);
 
             int stunTicks = Mathf.Max(0, cfg.UniversalLethalBufferStunTicks);
+            // release: a Vulture grasp needs the longer vulture stun/bite cooldown and a
+            // stronger outward separation. Detect it BEFORE releasing, because a Miros
+            // Vulture's Stun override (Vulture.cs:1654-1662) calls LoseAllGrasps() itself.
+            bool vulture = IsVultureCreature(PrimaryGrabber(self))
+                || (combat != null && IsVultureCreature(combat.LastAttacker));
+            stunTicks = VultureBufferRules.StunTicks(vulture, stunTicks, cfg.VultureBufferStunTicks);
             // Push first while the grabber is still reachable, then break every grasp.
-            ApplyInterruptPush(self, arsenal, cfg);
-            int stunned = StunLastAttacker(self, combat, stunTicks);
+            ApplyInterruptPush(self, arsenal, cfg, vulture);
+            // release: force-iterate player.grabbedBy BEFORE StunLastAttacker. Stunning the
+            // Miros Vulture first lets Vulture.Stun release the grasp silently, so the old
+            // order logged released=0 even though the player was held.
             int released = ReleaseAllGrabbers(self, stunTicks);
+            int stunned = StunLastAttacker(self, combat, stunTicks);
+            if (vulture && combat != null)
+            {
+                // 60 ticks (1.5s at 40 Hz) covers the 1.25s invulnerability window; the ward
+                // also releases any re-grab that slips through before the vulture recovers.
+                PlayerCombat.ArmVultureWard(self,
+                    Mathf.Max(invulnSeconds, stunTicks / 40f));
+            }
+            ClearDangerGrasp(self);
             // release: detach any King Vulture tusk that impales the player; the vulture takes the
             // same lethal-buffer stun and the tusk ward covers the invulnerability window.
             GameHooks.ReleaseKingTuskImpales(self, stunTicks, invulnSeconds, "lethal_buffer");
@@ -2074,7 +2200,11 @@ namespace AIGame2.RWProto
                 }
             }
             HealthConfig cfg = config != null ? config.Health : null;
-            if (cfg == null || !cfg.Enabled || !cfg.AntiDenDragEnabled) return;
+            if (cfg == null || !cfg.Enabled) return;
+            // release: the vulture re-grab ward must keep releasing free before the generic
+            // anti-den-drag switch can short-circuit (the buffer can arm it independently).
+            TickVultureGrabWard(self, config);
+            if (!cfg.AntiDenDragEnabled) return;
             PlayerArsenal arsenal = GetOrCreate(self);
             if (arsenal == null || arsenal.Health <= 0f) return;
             PlayerCombatRuntime state = PlayerCombat.GetOrCreate(self);
@@ -2110,22 +2240,30 @@ namespace AIGame2.RWProto
 
             string grabberType = grabber.GetType().Name;
             float nowUnscaled = Time.unscaledTime;
+            bool vulture = IsVultureCreature(grabber);
+            int escapeStunTicks = VultureBufferRules.StunTicks(vulture, cfg.AntiDenDragStunTicks,
+                cfg.VultureBufferStunTicks);
             // Push while the grabber is still attached for a correct away direction.
-            ApplyInterruptPush(self, arsenal, cfg);
+            ApplyInterruptPush(self, arsenal, cfg, vulture);
             SpendPip(arsenal, cfg);
             arsenal.InvulnerableUntil = Mathf.Max(arsenal.InvulnerableUntil, nowUnscaled + cfg.InvulnerableSeconds);
             PlayerCombat.ArmShockWard(self, cfg.InvulnerableSeconds);
             PlayerCombat.ArmBiteWard(self, cfg.InvulnerableSeconds);
-            int released = ReleaseAllGrabbers(self, cfg.AntiDenDragStunTicks);
+            int released = ReleaseAllGrabbers(self, escapeStunTicks);
+            if (vulture)
+            {
+                StunLastAttacker(self, state, escapeStunTicks);
+                PlayerCombat.ArmVultureWard(self,
+                    Mathf.Max(cfg.InvulnerableSeconds, escapeStunTicks / 40f));
+            }
+            ClearDangerGrasp(self);
             // release: the tusk impale is not in player.grabbedBy, so it must be detached
             // explicitly on the same anti-den-drag timeout. The vulture is stunned for the
             // anti-den-drag stun and the tusk ward covers the same invulnerability window.
-            GameHooks.ReleaseKingTuskImpales(self, cfg.AntiDenDragStunTicks,
+            GameHooks.ReleaseKingTuskImpales(self, escapeStunTicks,
                 Mathf.Max(0f, cfg.InvulnerableSeconds), "anti_den_drag");
             try
             {
-                self.dangerGrasp = null;
-                self.dangerGraspTime = 0;
                 self.enteringShortCut = null;
             }
             catch (Exception ex)
@@ -2152,7 +2290,7 @@ namespace AIGame2.RWProto
                 RWProtoPlugin.Log.LogInfo(string.Format(CultureInfo.InvariantCulture,
                     "[health] event=anti_den_drag_escape reason={0} room={1} grabber={2} held={3:0.00}s released={4} stun={5}t pipsLeft={6}",
                     reason, RoomLabel(self.room), grabberType, heldSeconds, released,
-                    cfg.AntiDenDragStunTicks, PipCount(arsenal, cfg)));
+                    escapeStunTicks, PipCount(arsenal, cfg)));
             }
         }
 
@@ -2372,18 +2510,49 @@ namespace AIGame2.RWProto
             {
                 if (i >= self.grabbedBy.Count) continue;
                 Creature.Grasp grasp = self.grabbedBy[i];
-                if (grasp == null) continue;
+                if (grasp == null)
+                {
+                    self.grabbedBy.RemoveAt(i);
+                    continue;
+                }
                 Creature grabber = grasp.grabber;
                 int slot = grasp.graspUsed;
                 try
                 {
-                    if (grabber != null) grabber.ReleaseGrasp(slot);
-                    else grasp.Release();
+                    // release: force the owning grabber to release this exact slot. The old
+                    // code called ReleaseGrasp(slot) blindly and let a stale slot release a
+                    // different grasp; fall back to Grasp.Release() when the slot no longer
+                    // points at this grasp (e.g. after a vanilla-sided loss).
+                    if (grabber != null && grabber.grasps != null && slot >= 0
+                        && slot < grabber.grasps.Length
+                        && ReferenceEquals(grabber.grasps[slot], grasp))
+                    {
+                        grabber.ReleaseGrasp(slot);
+                    }
+                    else
+                    {
+                        grasp.Release();
+                    }
                 }
                 catch (Exception ex)
                 {
                     RWProtoPlugin.LogErrorOnce("health-release", ex);
                 }
+                if (!grasp.discontinued)
+                {
+                    try
+                    {
+                        grasp.Release();
+                    }
+                    catch (Exception ex)
+                    {
+                        RWProtoPlugin.LogErrorOnce("health-release-fallback", ex);
+                    }
+                }
+                // Force-remove the entry from player.grabbedBy even if the grabber's release
+                // path threw, so heldGrasp bypass / PrimaryGrabber cannot keep seeing it.
+                self.grabbedBy.Remove(grasp);
+                released++;
                 if (grabber != null)
                 {
                     if (stunTicks > 0)
@@ -2407,7 +2576,13 @@ namespace AIGame2.RWProto
                     }
                     QueueGrabberCleanup(grabber);
                 }
-                released++;
+            }
+            for (int i = self.grabbedBy.Count - 1; i >= 0; i--)
+            {
+                if (self.grabbedBy[i] == null || self.grabbedBy[i].discontinued)
+                {
+                    self.grabbedBy.RemoveAt(i);
+                }
             }
             return released;
         }
@@ -2469,7 +2644,8 @@ namespace AIGame2.RWProto
             return null;
         }
 
-        private static void ApplyInterruptPush(Player self, PlayerArsenal arsenal, HealthConfig cfg)
+        private static void ApplyInterruptPush(Player self, PlayerArsenal arsenal, HealthConfig cfg,
+            bool vulture = false)
         {
             Vector2 away = arsenal.LastViolenceDirection;
             Creature grabber = PrimaryGrabber(self);
@@ -2480,10 +2656,95 @@ namespace AIGame2.RWProto
             }
             if (away.sqrMagnitude < 0.0001f) away = Vector2.up;
             away.Normalize();
-            Vector2 velocity = away * cfg.InterruptPush + Vector2.up * cfg.InterruptPushUp;
+            // release: a vulture needs a stronger outward separation than the generic 6.5 + 2.2
+            // push, otherwise the next bite lands the instant invulnerability ends.
+            float push = VultureBufferRules.Push(vulture, cfg.InterruptPush, cfg.VultureBufferPush);
+            float pushUp = VultureBufferRules.PushUp(vulture, cfg.InterruptPushUp, cfg.VultureBufferPushUp);
+            Vector2 velocity = away * push + Vector2.up * pushUp;
             if (self.bodyChunks[0] != null) self.bodyChunks[0].vel = velocity;
             if (self.bodyChunks.Length > 1 && self.bodyChunks[1] != null) self.bodyChunks[1].vel = velocity * 0.85f;
             self.standing = false;
+        }
+
+        /// <summary>
+        /// release: true for the vanilla Vulture class (regular, King and Miros Vulture all use
+        /// the Vulture class with a different Template) and for any type name the pure rule set
+        /// recognises.
+        /// </summary>
+        private static bool IsVultureCreature(Creature creature)
+        {
+            if (creature == null) return false;
+            if (creature is Vulture) return true;
+            return VultureBufferRules.IsVultureTypeName(creature.GetType().Name);
+        }
+
+        /// <summary>
+        /// release: LastAttacker is never cleared, so only treat it as a vulture source while a
+        /// violence event from that source is still fresh. A plain heal long after a vulture
+        /// encounter must not be mistaken for a grab escape.
+        /// </summary>
+        private static bool IsRecentVultureAttacker(Player self, PlayerArsenal arsenal,
+            PlayerCombatRuntime combat, HealthConfig cfg)
+        {
+            if (combat == null || !IsVultureCreature(combat.LastAttacker)) return false;
+            if (arsenal == null || cfg == null) return false;
+            return Time.unscaledTime - arsenal.LastViolenceTime
+                <= Mathf.Max(0.5f, cfg.ViolenceWindowSeconds * 2f);
+        }
+
+        /// <summary>
+        /// release: clear the vanilla dangerGrasp GameOver counter after a forced release. The
+        /// counter is only reset by Player.Update when dangerGrasp.discontinued is seen; doing
+        /// it here prevents the next tick from counting toward the 60-tick GameOver.
+        /// </summary>
+        private static void ClearDangerGrasp(Player self)
+        {
+            if (self == null) return;
+            try
+            {
+                self.dangerGrasp = null;
+                self.dangerGraspTime = 0;
+            }
+            catch (Exception ex)
+            {
+                RWProtoPlugin.LogErrorOnce("danger-grasp-clear", ex);
+            }
+        }
+
+        /// <summary>
+        /// release: per-tick Vulture re-grab ward. Any Vulture grasp during the ward is released
+        /// before the vulture is stunned again; the Miros Vulture's own Stun override would
+        /// otherwise hide the release by clearing player.grabbedBy first.
+        /// </summary>
+        private static void TickVultureGrabWard(Player self, RWConfig config)
+        {
+            if (self == null || self.room == null || self.dead) return;
+            if (!PlayerCombat.IsVultureWarded(self)) return;
+            if (self.grabbedBy == null || self.grabbedBy.Count == 0) return;
+            bool vultureHeld = false;
+            for (int i = 0; i < self.grabbedBy.Count; i++)
+            {
+                Creature.Grasp grasp = self.grabbedBy[i];
+                if (grasp != null && IsVultureCreature(grasp.grabber))
+                {
+                    vultureHeld = true;
+                    break;
+                }
+            }
+            if (!vultureHeld) return;
+            HealthConfig cfg = config != null ? config.Health : null;
+            if (cfg == null) return;
+            int stunTicks = VultureBufferRules.StunTicks(true, cfg.GrabberStunTicks, cfg.VultureBufferStunTicks);
+            PlayerArsenal arsenal = GetOrCreate(self);
+            if (arsenal != null) ApplyInterruptPush(self, arsenal, cfg, true);
+            int released = ReleaseAllGrabbers(self, stunTicks);
+            ClearDangerGrasp(self);
+            if (RWProtoPlugin.Log != null)
+            {
+                RWProtoPlugin.Log.LogInfo(string.Format(CultureInfo.InvariantCulture,
+                    "[health] event=vulture_ward_release room={0} released={1} stun={2}t",
+                    RoomLabel(self.room), released, stunTicks));
+            }
         }
 
         private static int PipCount(PlayerArsenal arsenal, HealthConfig cfg)

@@ -320,8 +320,11 @@ namespace AIGame2.RWProto
         // is per weapon (WeaponDef.MuzzleLightRadius) times MuzzleLightRadiusScale; the flash
         // lives MuzzleLightTicks room ticks (40 Hz) and fades alpha quadratically to 0.
         internal bool MuzzleLightEnabled = true;
-        internal float MuzzleLightRadiusScale = 1f;
-        internal int MuzzleLightTicks = 4;
+        // release: dark-room muzzle flash was too short/weak at 4t / 1.00x. New defaults are
+        // 7 ticks (~0.175s at 40 Hz) and 1.35x per-weapon radius; per-weapon base radii keep
+        // the pistol < rifle < shotgun gradient (140 / 165 / 210 px).
+        internal float MuzzleLightRadiusScale = 1.35f;
+        internal int MuzzleLightTicks = 7;
         internal float MuzzleLightAlpha = 0.85f;
         internal Color MuzzleLightColor = new Color(1f, 0.667f, 0.322f, 1f);
         internal List<WeaponDef> Entries = BuildDefaults();
@@ -686,6 +689,13 @@ namespace AIGame2.RWProto
         internal bool UniversalLethalBufferEnabled = true;
         internal int UniversalLethalBufferStunTicks = 40;
         internal float UniversalLethalBufferStunRadiusPx = 80f;
+        // release: Vulture / Miros Vulture escape. Miros Vulture bites refresh the player's stun
+        // every few ticks, and the vanilla Vulture.Stun override drops the grasp silently. A
+        // buffered vulture escape always uses at least this many stun ticks (1.5s at 40 Hz,
+        // covering the 1.25s invulnerability window) and this stronger outward separation.
+        internal int VultureBufferStunTicks = 60;
+        internal float VultureBufferPush = 11f;
+        internal float VultureBufferPushUp = 3.5f;
         // release: release a hostile live grasp before the creature can carry the player into a
         // shortcut/den (or after the same creature has held the player for this long).
         internal bool AntiDenDragEnabled = true;
@@ -730,6 +740,9 @@ namespace AIGame2.RWProto
             UniversalLethalBufferEnabled = JsonRead.Bool(s, "universalLethalBufferEnabled", UniversalLethalBufferEnabled);
             UniversalLethalBufferStunTicks = Mathf.RoundToInt(JsonRead.Float(s, "universalLethalBufferStunTicks", UniversalLethalBufferStunTicks));
             UniversalLethalBufferStunRadiusPx = JsonRead.Float(s, "universalLethalBufferStunRadiusPx", UniversalLethalBufferStunRadiusPx);
+            VultureBufferStunTicks = Mathf.RoundToInt(JsonRead.Float(s, "vultureBufferStunTicks", VultureBufferStunTicks));
+            VultureBufferPush = JsonRead.Float(s, "vultureBufferPush", VultureBufferPush);
+            VultureBufferPushUp = JsonRead.Float(s, "vultureBufferPushUp", VultureBufferPushUp);
             AntiDenDragEnabled = JsonRead.Bool(s, "antiDenDragEnabled", AntiDenDragEnabled);
             AntiDenDragHoldSeconds = JsonRead.Float(s, "antiDenDragHoldSeconds", AntiDenDragHoldSeconds);
             AntiDenDragStunTicks = Mathf.RoundToInt(JsonRead.Float(s, "antiDenDragStunTicks", AntiDenDragStunTicks));
@@ -755,6 +768,9 @@ namespace AIGame2.RWProto
             FallImpactStunTicks = Mathf.Clamp(FallImpactStunTicks, 0, 200);
             UniversalLethalBufferStunTicks = Mathf.Clamp(UniversalLethalBufferStunTicks, 0, 400);
             UniversalLethalBufferStunRadiusPx = Clamp(UniversalLethalBufferStunRadiusPx, 0f, 600f);
+            VultureBufferStunTicks = Mathf.Clamp(VultureBufferStunTicks, 0, 200);
+            VultureBufferPush = Clamp(VultureBufferPush, 0f, 40f);
+            VultureBufferPushUp = Clamp(VultureBufferPushUp, 0f, 20f);
             AntiDenDragHoldSeconds = Clamp(AntiDenDragHoldSeconds, 0.05f, 10f);
             AntiDenDragStunTicks = Mathf.Clamp(AntiDenDragStunTicks, 0, 400);
         }
@@ -762,7 +778,7 @@ namespace AIGame2.RWProto
         internal string Describe()
         {
             return string.Format(CultureInfo.InvariantCulture,
-                "health[on={0} max={1:0.0} segments={2} cost={3:0.0} medkits={4} invuln={5:0.00}s explosiveSpearInvuln={28:0.00}s push={6:0.0}+{7:0.0} window={8:0.00}s grabStun={9}t releaseGrasps={10} heldBypass={11} pitRescue={12} minPips={13} margin={14:0}px inset={15:0}px invuln={16:0.00}s beam={17} entry={18} beamGroundMax={19:0}px fallImpact={20} fallStun={21}t universal={22} universalStun={23}t universalRadius={24:0}px antiDen={25} antiDenHold={26:0.00}s antiDenStun={27}t]",
+                "health[on={0} max={1:0.0} segments={2} cost={3:0.0} medkits={4} invuln={5:0.00}s explosiveSpearInvuln={28:0.00}s push={6:0.0}+{7:0.0} window={8:0.00}s grabStun={9}t releaseGrasps={10} heldBypass={11} pitRescue={12} minPips={13} margin={14:0}px inset={15:0}px invuln={16:0.00}s beam={17} entry={18} beamGroundMax={19:0}px fallImpact={20} fallStun={21}t universal={22} universalStun={23}t universalRadius={24:0}px antiDen={25} antiDenHold={26:0.00}s antiDenStun={27}t vultureStun={29}t vulturePush={30:0.0}+{31:0.0}]",
                 Enabled ? "on" : "off", MaxHealth, HealthSegments, LethalHitCost, InitialMedkits,
                 InvulnerableSeconds, InterruptPush, InterruptPushUp, ViolenceWindowSeconds,
                 GrabberStunTicks, ReleaseGraspsOnBuffer ? "on" : "off", HeldGrabBypassWindow ? "on" : "off",
@@ -772,7 +788,8 @@ namespace AIGame2.RWProto
                 PitRescueBeamGroundMaxDistancePx, FallImpactEnabled ? "on" : "off", FallImpactStunTicks,
                 UniversalLethalBufferEnabled ? "on" : "off", UniversalLethalBufferStunTicks,
                 UniversalLethalBufferStunRadiusPx, AntiDenDragEnabled ? "on" : "off",
-                AntiDenDragHoldSeconds, AntiDenDragStunTicks, ExplosiveSpearInvulnSeconds);
+                AntiDenDragHoldSeconds, AntiDenDragStunTicks, ExplosiveSpearInvulnSeconds,
+                VultureBufferStunTicks, VultureBufferPush, VultureBufferPushUp);
         }
 
         private static float Clamp(float value, float min, float max)
@@ -1657,7 +1674,7 @@ namespace AIGame2.RWProto
     /// </summary>
     internal static class ThreatPulseLogic
     {
-        // Runtime fade-out duration for the pulser alpha (ticket: smooth 0.5..0.8s).
+        // Runtime fade-out duration for the pulser alpha (design note: smooth 0.5..0.8s).
         internal const float DefaultFadeSeconds = 0.6f;
 
         /// <summary>

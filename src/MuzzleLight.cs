@@ -12,7 +12,7 @@ namespace AIGame2.RWProto
     /// LightSource(Vector2, bool environmentalLight, Color, UpdatableAndDeletable)).
     ///
     /// Lifecycle: alpha falls quadratically and radius linearly over MuzzleLightTicks room ticks
-    /// (the room updates at 40 Hz, so the default 4 ticks is ~0.10 s), then the flash calls
+    /// (the room updates at 40 Hz, so the release default 7 ticks is ~0.175 s), then the flash calls
     /// Destroy(). A rapid-fire shot reuses the still-valid flash instead of adding a new one to
     /// updateList; a flash whose owner changed room or died is destroyed immediately.
     /// </summary>

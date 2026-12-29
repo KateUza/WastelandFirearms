@@ -243,6 +243,12 @@ namespace AIGame2.RWProto
             private float _age;
             private bool _grounded;
             private bool _floating;
+            private float _holeSeconds;
+            // release: near-field dwell radius expansion and the short expanded-capture pull.
+            private LootPickupRadiusState _pickupRadius;
+            private bool _pulling;
+            private float _pullElapsed;
+            private Vector2 _pullStartPos;
 
             internal LootDrop(Player player, LootDropKind kind, WeaponDef weapon, int amount, Vector2 pos)
             {
@@ -289,12 +295,22 @@ namespace AIGame2.RWProto
                     return;
                 }
 
+                if (_pulling)
+                {
+                    UpdatePull(loot);
+                    return;
+                }
+
                 if (!_player.dead)
                 {
-                    float radius = loot.DropPickupRadiusPx;
+                    float baseRadius = loot.DropPickupRadiusPx;
+                    if (_pickupRadius == null) _pickupRadius = new LootPickupRadiusState(baseRadius);
                     Vector2 target = _player.mainBodyChunk.pos;
                     float distance = Vector2.Distance(_pos, target);
-                    if (distance <= radius && CanAccept(loot))
+                    float horizontalDistance = Mathf.Abs(target.x - _pos.x);
+                    _pickupRadius.Tick(_age, distance, horizontalDistance, TickSeconds);
+                    float effectiveRadius = _pickupRadius.EffectiveRadius;
+                    if (distance <= baseRadius && CanAccept(loot))
                     {
                         _grounded = false;
                         if (distance <= PickupSnapDistance && TryPickup(loot)) return;
@@ -306,13 +322,116 @@ namespace AIGame2.RWProto
                         if (GetTileSolid(_pos)) _pos -= direction.normalized * 2f;
                         return;
                     }
+                    // release (d): captured by the expanded radius only. Start the short pull
+                    // instead of the old tile-blocked magnet, so a drop inside a narrow groove
+                    // can fly straight through terrain into the player.
+                    if (LootPickupRules.ShouldPull(baseRadius, effectiveRadius, distance) && CanAccept(loot))
+                    {
+                        BeginPull(target);
+                        return;
+                    }
                 }
 
                 StepPhysics(loot);
+                // release: a drop that stays in a CreatureHole mouth is pulled out to the
+                // nearest standable air tile above it, or auto-awarded if there is no exit.
+                if (UpdateCreatureHole(loot)) return;
                 if (_pos.y < loot.DropAbyssAutoCollectY)
                 {
-                    if (TryPickup(loot, true)) return;
+                    if (TryPickup(loot, "below_y")) return;
                 }
+            }
+
+            /// <summary>
+            /// release: CreatureHole / ShortcutData.Type.CreatureHole guard. Only this mod's
+            /// lightweight LootDrop entity uses it; vanilla pearls and other physical objects
+            /// keep their original physics. A drop held at the hole mouth for one second is
+            /// popped to the nearest standable air tile above the hole, or auto-awarded with
+            /// the normal pickup toast when no exit exists.
+            /// </summary>
+            private bool UpdateCreatureHole(LootConfig loot)
+            {
+                IntVector2 hole;
+                if (!TryFindCreatureHole(out hole))
+                {
+                    _holeSeconds = 0f;
+                    return false;
+                }
+                _holeSeconds += TickSeconds;
+                if (!LootHoleRules.ReachedTimeout(_holeSeconds)) return false;
+                _holeSeconds = 0f;
+                IntVector2 exit;
+                if (TryFindHoleExit(hole, out exit))
+                {
+                    _pos = room.MiddleOfTile(exit);
+                    _vel = Vector2.zero;
+                    _grounded = false;
+                    _floating = false;
+                    Log("creature_hole_escape", string.Format(CultureInfo.InvariantCulture,
+                        "kind={0} from=({1},{2}) to=({3},{4}) room={5}",
+                        KindName(_kind), hole.x, hole.y, exit.x, exit.y, RoomName(room)));
+                    return false;
+                }
+                // No standable air tile above the hole: award directly. If the player cannot
+                // accept the loot (ammo cap) the drop stays and retries after another second.
+                return TryPickup(loot, "creature_hole");
+            }
+
+            private bool TryFindCreatureHole(out IntVector2 hole)
+            {
+                hole = default(IntVector2);
+                if (room == null) return false;
+                IntVector2 center = room.GetTilePosition(_pos);
+                for (int dy = -2; dy <= 1; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (!LootHoleRules.IsHoleRecessOffset(dx, dy)) continue;
+                        IntVector2 tilePos = center + new IntVector2(dx, dy);
+                        if (!room.IsPositionInsideBoundries(tilePos)) continue;
+                        Room.Tile tile = room.GetTile(tilePos);
+                        bool shortcutEntrance = tile.Terrain == Room.Tile.TerrainType.ShortcutEntrance;
+                        ShortcutData data = room.shortcutData(tilePos);
+                        string typeName = data.shortCutType != null ? data.shortCutType.value : null;
+                        if (!LootHoleRules.IsCreatureHole(true, shortcutEntrance, typeName)) continue;
+                        hole = tilePos;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            private bool TryFindHoleExit(IntVector2 hole, out IntVector2 exit)
+            {
+                exit = hole;
+                if (room == null) return false;
+                for (int dy = 1; dy <= LootHoleRules.MaxRiseTiles; dy++)
+                {
+                    IntVector2 candidate = new IntVector2(hole.x, hole.y + dy);
+                    if (!room.IsPositionInsideBoundries(candidate)) break;
+                    Room.Tile tile = room.GetTile(candidate);
+                    bool air = tile.Terrain == Room.Tile.TerrainType.Air;
+                    bool shortcutEntrance = tile.Terrain == Room.Tile.TerrainType.ShortcutEntrance;
+                    bool support = false;
+                    for (int sy = candidate.y - 1; sy >= candidate.y - 2 && sy >= 0; sy--)
+                    {
+                        Room.Tile below = room.GetTile(candidate.x, sy);
+                        // The hole rim counts as floor for the tile directly above the mouth.
+                        if (below.Solid
+                            || (sy == hole.y && below.Terrain == Room.Tile.TerrainType.ShortcutEntrance))
+                        {
+                            support = true;
+                            break;
+                        }
+                    }
+                    if (!LootHoleRules.IsStandableExit(true, tile.Solid, shortcutEntrance, air, support))
+                    {
+                        continue;
+                    }
+                    exit = candidate;
+                    return true;
+                }
+                return false;
             }
 
             private bool CanAccept(LootConfig loot)
@@ -333,7 +452,7 @@ namespace AIGame2.RWProto
                 return state.Reserve < cap;
             }
 
-            private bool TryPickup(LootConfig loot, bool abyss = false)
+            private bool TryPickup(LootConfig loot, string autoReason = null)
             {
                 RWConfig config = RWConfig.Current;
                 int gained;
@@ -345,10 +464,13 @@ namespace AIGame2.RWProto
                 }
                 HudPanel.Toast(toast, color, 1.1f);
                 PlayPickupSound(config);
-                Log(abyss ? "abyss_auto_collect" : "pickup", string.Format(CultureInfo.InvariantCulture,
+                string evt = autoReason == null ? "pickup"
+                    : (autoReason == "below_y" ? "abyss_auto_collect" : "creature_hole_auto_collect");
+                Log(evt, string.Format(CultureInfo.InvariantCulture,
                     "kind={0} weapon={1} amount={2} pos=({3:0.0},{4:0.0}) room={5}{6}",
                     KindName(_kind), _kind == LootDropKind.Medkit ? "MEDKIT" : (_weapon != null ? _weapon.Name : "WEAPON"),
-                    gained, _pos.x, _pos.y, RoomName(room), abyss ? " reason=below_y" : ""));
+                    gained, _pos.x, _pos.y, RoomName(room),
+                    autoReason == null ? "" : " reason=" + autoReason));
                 Destroy();
                 return true;
             }
@@ -367,6 +489,45 @@ namespace AIGame2.RWProto
                 catch (Exception ex)
                 {
                     RWProtoPlugin.LogErrorOnce("loot-pickup-sound", ex);
+                }
+            }
+
+            /// <summary>
+            /// release: the expanded-radius capture. The drop ignores terrain for 0.15s and
+            /// interpolates straight to the player's current body centre, then uses the normal
+            /// TryPickup award/toast/sound path.
+            /// </summary>
+            private void BeginPull(Vector2 target)
+            {
+                _pulling = true;
+                _pullElapsed = 0f;
+                _pullStartPos = _pos;
+                _vel = Vector2.zero;
+                _grounded = false;
+                _floating = false;
+                Log("pickup_pull", string.Format(CultureInfo.InvariantCulture,
+                    "kind={0} weapon={1} from=({2:0.0},{3:0.0}) target=({4:0.0},{5:0.0}) radius={6:0.0}px room={7}",
+                    KindName(_kind), _kind == LootDropKind.Medkit ? "MEDKIT" : (_weapon != null ? _weapon.Name : "WEAPON"),
+                    _pos.x, _pos.y, target.x, target.y,
+                    _pickupRadius != null ? _pickupRadius.EffectiveRadius : 0f, RoomName(room)));
+            }
+
+            private void UpdatePull(LootConfig loot)
+            {
+                _pullElapsed += TickSeconds;
+                float progress = LootPickupRules.PullProgress(_pullElapsed);
+                Vector2 target = _player != null && _player.mainBodyChunk != null
+                    ? _player.mainBodyChunk.pos : _pos;
+                _pos = Vector2.Lerp(_pullStartPos, target, progress);
+                if (progress < 1f) return;
+                _pulling = false;
+                // Exactly the normal completion path: cap check, award, toast, sound and log.
+                if (!TryPickup(loot))
+                {
+                    // Could not accept at the last instant (e.g. ammo cap changed); resume normal
+                    // pickup/physics next tick instead of staying frozen at the player.
+                    _vel = Vector2.zero;
+                    _grounded = false;
                 }
             }
 

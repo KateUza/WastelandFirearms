@@ -359,6 +359,28 @@ namespace AIGame2.RWProto
         {
             bool next = !player.glowing;
             player.glowing = next;
+            if (!next)
+            {
+                // release: PlayerGraphics.Update only drops lightSource when it is slated for
+                // deletion, the room darkens or the room changes (PlayerGraphics.cs:1894-1909);
+                // it never checks player.glowing. Destroy the existing white glow immediately
+                // so the current room goes dark without waiting for a room transition.
+                try
+                {
+                    PlayerGraphics graphics = player.graphicsModule as PlayerGraphics;
+                    LightSource light = graphics != null ? graphics.lightSource : null;
+                    if (graphics != null) graphics.lightSource = null;
+                    if (light != null && !light.slatedForDeletetion)
+                    {
+                        light.stayAlive = false;
+                        light.Destroy();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    RWProtoPlugin.LogErrorOnce("debug-glow-off", ex);
+                }
+            }
             bool story = false;
             try
             {

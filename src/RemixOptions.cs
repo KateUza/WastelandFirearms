@@ -101,6 +101,8 @@ namespace AIGame2.RWProto
         private Configurable<float> _instantJump;
         private Configurable<bool> _sprintEnabled;
         private Configurable<float> _sprintSpeed;
+        // release: exposed in the Movement tab; defaults to true (vanilla crouch charge disabled).
+        private Configurable<bool> _disableCrouchChargeJump;
         private Configurable<float> _swimMaxSpeed;
         private Configurable<float> _swimAccel;
         private Configurable<bool> _weaponsEnabled;
@@ -221,6 +223,9 @@ namespace AIGame2.RWProto
                 defaults.Movement.SprintEnabled, "Movement: enable LeftShift sprint.");
             _sprintSpeed = BindFloat("movement", "sprintSpeedMultiplier", "sprint_speed",
                 defaults.Movement.SprintSpeedMultiplier, 1.0f, 3.0f, 2, "Movement: sprint speed multiplier.");
+            _disableCrouchChargeJump = BindBool("movement", "disableCrouchChargeJump",
+                "disable_crouch_charge_jump", defaults.Movement.DisableCrouchChargeJump,
+                "Movement: disable the crouch charge jump to prevent accidental super-jumps; the SU_A43 tutorial air wall is lifted automatically while movement is enabled. Untick to restore the vanilla crouch charge jump.");
             _swimMaxSpeed = BindFloat("zeroG", "swimMaxSpeed", "swim_max_speed",
                 defaults.ZeroG.SwimMaxSpeed, 0.0f, 8.0f, 1, "Movement: zero-G swimming speed cap.");
             _swimAccel = BindFloat("zeroG", "swimAccel", "swim_accel",
@@ -406,13 +411,18 @@ namespace AIGame2.RWProto
         {
             OpTab movement = new OpTab(this, TabNames[0]);
             float movementY = TopY;
-            AddFloatRow(movement, ref movementY, "Move Speed Multiplier", _moveSpeed, 2);
-            AddFloatRow(movement, ref movementY, "Jump Speed Multiplier", _jumpSpeed, 2);
-            AddFloatRow(movement, ref movementY, "Instant Jump Multiplier", _instantJump, 2);
-            AddBoolRow(movement, ref movementY, "Sprint Enabled", _sprintEnabled);
-            AddFloatRow(movement, ref movementY, "Sprint Speed Multiplier", _sprintSpeed, 2);
-            AddFloatRow(movement, ref movementY, "Zero-G Swim Speed Cap", _swimMaxSpeed, 1);
-            AddFloatRow(movement, ref movementY, "Zero-G Swim Acceleration", _swimAccel, 2);
+            // release: the 8th Movement row needs tighter inter-row spacing to stay inside the
+            // 600x600 OpTab canvas. 6 float rows (66px) + 2 bool rows (64px) = 524px, leaving
+            // 28px below the last row. Other tabs keep their original 14px gap.
+            const float movementRowGap = 4f;
+            AddFloatRow(movement, ref movementY, "Move Speed Multiplier", _moveSpeed, 2, movementRowGap);
+            AddFloatRow(movement, ref movementY, "Jump Speed Multiplier", _jumpSpeed, 2, movementRowGap);
+            AddFloatRow(movement, ref movementY, "Instant Jump Multiplier", _instantJump, 2, movementRowGap);
+            AddBoolRow(movement, ref movementY, "Sprint Enabled", _sprintEnabled, movementRowGap);
+            AddFloatRow(movement, ref movementY, "Sprint Speed Multiplier", _sprintSpeed, 2, movementRowGap);
+            AddFloatRow(movement, ref movementY, "Zero-G Swim Speed Cap", _swimMaxSpeed, 1, movementRowGap);
+            AddFloatRow(movement, ref movementY, "Zero-G Swim Acceleration", _swimAccel, 2, movementRowGap);
+            AddBoolRow(movement, ref movementY, "Disable Crouch Charge Jump", _disableCrouchChargeJump, movementRowGap);
 
             OpTab combat = new OpTab(this, TabNames[1]);
             float combatY = TopY;
@@ -838,7 +848,8 @@ namespace AIGame2.RWProto
             if (ui != null) ui.ShowConfig();
         }
 
-        private void AddFloatRow(OpTab tab, ref float y, string labelText, Configurable<float> configurable, int decimals)
+        private void AddFloatRow(OpTab tab, ref float y, string labelText, Configurable<float> configurable,
+            int decimals, float rowGap = 14f)
         {
             FloatEntry entry = FindFloatEntry(configurable);
             string label = entry != null ? ModText.RemixLabel(entry.BindKey, labelText) : labelText;
@@ -854,10 +865,11 @@ namespace AIGame2.RWProto
             slider.description = description;
             slider.OnValueChanged += HandleUiValueChanged;
             tab.AddItems(slider);
-            y -= 14f;
+            y -= rowGap;
         }
 
-        private void AddBoolRow(OpTab tab, ref float y, string labelText, Configurable<bool> configurable)
+        private void AddBoolRow(OpTab tab, ref float y, string labelText, Configurable<bool> configurable,
+            float rowGap = 14f)
         {
             BoolEntry entry = FindBoolEntry(configurable);
             string labelTextValue = entry != null ? ModText.RemixLabel(entry.BindKey, labelText) : labelText;
@@ -871,7 +883,7 @@ namespace AIGame2.RWProto
                 labelTextValue, FLabelAlignment.Left);
             label.description = description;
             tab.AddItems(checkBox, label);
-            y -= 44f;
+            y -= 30f + rowGap;
         }
 
         private void HandleUiValueChanged(UIconfig config, string value, string oldValue)
@@ -938,6 +950,7 @@ namespace AIGame2.RWProto
             _instantJump.Value = cfg.Movement.InstantJumpBoostMultiplier;
             _sprintEnabled.Value = cfg.Movement.SprintEnabled;
             _sprintSpeed.Value = cfg.Movement.SprintSpeedMultiplier;
+            _disableCrouchChargeJump.Value = cfg.Movement.DisableCrouchChargeJump;
             _swimMaxSpeed.Value = cfg.ZeroG.SwimMaxSpeed;
             _swimAccel.Value = cfg.ZeroG.SwimAccel;
             _weaponsEnabled.Value = cfg.Weapons.Enabled;

@@ -197,7 +197,7 @@ namespace AIGame2.RWProto
 
         internal static void Toast(string message, Color color, float seconds = -1f)
         {
-            // release: LootDrops/CorpseCarving are outside this ticket's edit whitelist but emit a
+            // release: LootDrops/CorpseCarving are outside this file's scope but emit a
             // few fixed toasts; translate those exact legacy shapes here. Already-localized text
             // passes through unchanged.
             _toast = ModText.LocalizeLegacyToast(message, ModText.OnGuiIsChinese);
@@ -485,7 +485,7 @@ namespace AIGame2.RWProto
             float span = Mathf.Max(0.001f, 1f - idleAlpha);
             if (_hudAlpha < target)
             {
-                // Full idle -> 1.0 transition in 0.12s (the ticket's "float back" window).
+                // Full idle -> 1.0 transition in 0.12s (the intended "float back" window).
                 _hudAlpha = Mathf.MoveTowards(_hudAlpha, target,
                     deltaTime * span / FadeInSeconds);
             }

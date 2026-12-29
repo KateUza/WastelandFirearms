@@ -931,7 +931,11 @@ namespace AIGame2.RWProto
                 }
                 if (expiredGrass != null)
                 {
-                    for (int i = 0; i < expiredGrass.Count; i++) WormGrassSuppressUntil.Remove(expiredGrass[i]);
+                    for (int i = 0; i < expiredGrass.Count; i++)
+                    {
+                        WormGrassSuppressUntil.Remove(expiredGrass[i]);
+                        WormGrassSuppressStart.Remove(expiredGrass[i]);
+                    }
                 }
             }
             if (WormGrassWormAnimations.Count > 0)
@@ -1005,6 +1009,50 @@ namespace AIGame2.RWProto
         {
             AntiHazardConfig cfg = RWConfig.Current != null ? RWConfig.Current.AntiHazard : null;
             return cfg != null ? Mathf.Max(0.05f, cfg.WormGrassRestoreSeconds) : 0.5f;
+        }
+
+        private static float WormGrassRetractSeconds()
+        {
+            AntiHazardConfig cfg = RWConfig.Current != null ? RWConfig.Current.AntiHazard : null;
+            return cfg != null ? Mathf.Max(0.05f, cfg.WormGrassRetractSeconds) : 0.35f;
+        }
+
+        /// <summary>
+        /// release post-hook for vanilla Worm.Reset (called whenever a culled worm returns to view
+        /// and from WormGrass.Update when cosmetic worms are rebuilt, WormGrass.cs:162, :1017).
+        /// If this worm's WormGrass is still suppressed and the retract window has elapsed, rewrite
+        /// pos, lastPos and every segment/lastPos to the flattened body immediately, so DrawSprites
+        /// cannot render one upright frame before the next Worm.Update.
+        /// </summary>
+        private static void SnapWormGrassReset(object worm)
+        {
+            if (worm == null) return;
+            object wg = WormGrassOwnerOfWorm(worm);
+            if (wg == null) return;
+            float until;
+            if (!WormGrassSuppressUntil.TryGetValue(wg, out until) || Time.time >= until) return;
+            float start;
+            if (!WormGrassSuppressStart.TryGetValue(wg, out start)) return;
+            if (!WormGrassResetRules.ShouldSnapFlattened(true, Time.time, start, WormGrassRetractSeconds()))
+            {
+                return;
+            }
+            Vector2 basePos = GetReflectedVector2(WormGrassWormBasePosField, worm);
+            Vector2 belowGround = GetReflectedVector2(WormGrassWormBelowGroundField, worm);
+            if (belowGround == Vector2.zero) belowGround = basePos + new Vector2(0f, -10f);
+            SetReflectedField(WormGrassWormPosField, worm, basePos);
+            SetReflectedField(WormGrassWormLastPosField, worm, basePos);
+            SetReflectedField(WormGrassWormVelField, worm, Vector2.zero);
+            Array segments = GetArray(WormGrassWormSegmentsField, worm);
+            if (segments == null) return;
+            for (int i = 0; i < segments.Length; i++)
+            {
+                object segment = segments.GetValue(i);
+                if (segment == null) continue;
+                Vector2 position = WormGrassResetRules.SegmentPosition(i, segments.Length, basePos, belowGround);
+                SetReflectedField(WormGrassSegmentPosField, segment, position);
+                SetReflectedField(WormGrassSegmentLastPosField, segment, position);
+            }
         }
 
         private static bool WormGrassIsRestoring(object wg)
@@ -1158,9 +1206,47 @@ namespace AIGame2.RWProto
                 // Defensive fallback; the pre hook normally re-snapshots the direction change.
                 FillWormGrassAnimation(worm, animation, suppressed);
             }
+            // release: the retract height comes from the hit timestamp, not a per-tick
+            // accumulator. Returning to view after a camera switch makes vanilla
+            // WormGrass.Worm.Reset() snap a cosmetic worm upright; a worm whose hit is
+            // already older than retractSeconds now lands directly on the flattened height
+            // (progress clamps to 1) instead of replaying the retract animation.
+            float now = Time.time;
+            object wg = WormGrassOwnerOfWorm(worm);
+            float current;
+            if (suppressed)
+            {
+                float startTime;
+                if (wg != null && WormGrassSuppressStart.TryGetValue(wg, out startTime))
+                {
+                    current = WormGrassMotionRules.Progress(true, now, startTime, 0f,
+                        WormGrassRetractSeconds(), WormGrassRestoreSeconds());
+                }
+                else
+                {
+                    // Defensive fallback for a suppression without a recorded timestamp.
+                    current = Mathf.Min(1f, animation.Progress + 1f / Mathf.Max(1f, animation.Ticks));
+                }
+            }
+            else
+            {
+                float until;
+                if (wg != null && WormGrassSuppressUntil.TryGetValue(wg, out until))
+                {
+                    current = WormGrassMotionRules.Progress(false, now, 0f, until,
+                        WormGrassRetractSeconds(), WormGrassRestoreSeconds());
+                }
+                else
+                {
+                    current = 1f;
+                }
+            }
+            current = Mathf.Clamp01(current);
+            // Progress is monotonic inside one animation; FillWormGrassAnimation resets it to 0
+            // only when the direction changes or vanilla moved the worm, and the timestamp
+            // target still decides the true height on that first post-switch frame.
+            if (current < animation.Progress) current = animation.Progress;
             float previous = animation.Progress;
-            float step = 1f / Mathf.Max(1f, animation.Ticks);
-            float current = Mathf.Min(1f, previous + step);
             animation.Progress = current;
             ApplyWormGrassAnimation(worm, animation, previous, current);
             if (!animation.Retracting && current >= 1f)
@@ -1172,6 +1258,10 @@ namespace AIGame2.RWProto
         private static void ApplyWormGrassAnimation(object worm, WormGrassWormAnimation animation,
             float previous, float current)
         {
+            // release: when the timestamp target is already at the end of the timeline, snap
+            // lastPos to the target too. Otherwise the 40 Hz DrawSprites interpolation would
+            // show one frame stretched back to the pre-camera-reset upright shape.
+            if (current >= 1f) previous = current;
             Vector2 basePos = GetReflectedVector2(WormGrassWormBasePosField, worm);
             Vector2 belowGround = GetReflectedVector2(WormGrassWormBelowGroundField, worm);
             if (belowGround == Vector2.zero) belowGround = basePos + new Vector2(0f, -10f);
@@ -1297,13 +1387,23 @@ namespace AIGame2.RWProto
         {
             if (wg == null) return;
             float targetUntil = until;
+            float now = Time.time;
+            float start = now;
             float old;
             if (WormGrassSuppressUntil.TryGetValue(wg, out old))
             {
-                if (old > Time.time) extended = true;
-                if (old > targetUntil) targetUntil = old;
+                if (old > now)
+                {
+                    extended = true;
+                    // Extending an active suppression keeps the original hit timestamp, so the
+                    // already-flattened grass does not replay its retract animation.
+                    if (old > targetUntil) targetUntil = old;
+                    float existingStart;
+                    if (WormGrassSuppressStart.TryGetValue(wg, out existingStart)) start = existingStart;
+                }
             }
             WormGrassSuppressUntil[wg] = targetUntil;
+            WormGrassSuppressStart[wg] = start;
             MaintainWormGrassSuppression(wg);
         }
 

@@ -1681,8 +1681,8 @@ namespace AIGame2.RWProto
     ""wheelDeadzonePixels"": 24.0,
     ""wheelRadiusPixels"": 110.0,
     ""muzzleLightEnabled"": true,
-    ""muzzleLightRadiusScale"": 1.0,
-    ""muzzleLightTicks"": 4,
+    ""muzzleLightRadiusScale"": 1.35,
+    ""muzzleLightTicks"": 7,
     ""muzzleLightAlpha"": 0.85,
     ""muzzleLightColor"": ""#FFAA52"",
     ""entries"": [
@@ -1903,6 +1903,9 @@ namespace AIGame2.RWProto
     ""universalLethalBufferEnabled"": true,
     ""universalLethalBufferStunTicks"": 40,
     ""universalLethalBufferStunRadiusPx"": 80.0,
+    ""vultureBufferStunTicks"": 60,
+    ""vultureBufferPush"": 11.0,
+    ""vultureBufferPushUp"": 3.5,
     ""antiDenDragEnabled"": true,
     ""antiDenDragHoldSeconds"": 0.8,
     ""antiDenDragStunTicks"": 45
